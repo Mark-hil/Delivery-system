@@ -1,0 +1,79 @@
+import React from "react";
+import { NavLink, Outlet, useNavigate } from "react-router-dom";
+import { Icon, IconName } from "@/components/Icon";
+import { useAuth } from "@/context/AuthContext";
+import { useUI } from "@/context/UIContext";
+import { CustomerUser } from "@/types";
+
+const tabs: { to: string; label: string; icon: IconName }[] = [
+  { to: "/customer/home", label: "Home", icon: "home" },
+  { to: "/customer/orders", label: "Orders", icon: "orders" },
+  { to: "/customer/profile", label: "Profile", icon: "profile" },
+];
+
+export const CustomerLayout: React.FC = () => {
+  const navigate = useNavigate();
+  const { session, signOut } = useAuth();
+  const { confirm } = useUI();
+  const customer = session?.user as CustomerUser | undefined;
+
+  const handleLogout = async () => {
+    const ok = await confirm({
+      title: "Log out",
+      message: "Are you sure you want to log out?",
+      confirmLabel: "Log out",
+      destructive: true,
+    });
+    if (ok) await signOut();
+  };
+
+  return (
+    <div className="page app-workspace">
+      <header className="top-shell-nav">
+        <div className="app-header">
+          <img className="mark" src="/logo-mark.png" alt="SwiftSend" />
+          <span className="name">SwiftSend</span>
+        </div>
+
+        <nav className="bottom-nav">
+          {tabs.map((t) => (
+            <NavLink key={t.to} to={t.to} className={({ isActive }) => `item ${isActive ? "active" : ""}`}>
+              <Icon name={t.icon} />
+              {t.label}
+            </NavLink>
+          ))}
+        </nav>
+
+        <div className="sidebar-footer">
+          <button
+            type="button"
+            className="btn btn-primary"
+            style={{ padding: "11px 14px", fontSize: 13 }}
+            onClick={() => navigate("/customer/request")}
+          >
+            + New delivery
+          </button>
+          <div className="sidebar-user-card">
+            <div className="sidebar-user-avatar">{customer?.avatarInitials ?? "CU"}</div>
+            <div style={{ minWidth: 0, flex: 1 }}>
+              <div style={{ fontWeight: 700, fontSize: 12.5, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                {customer?.fullName ?? "Customer"}
+              </div>
+              <div className="muted" style={{ fontSize: 11, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                {customer?.phone ?? ""}
+              </div>
+            </div>
+          </div>
+          <button type="button" className="sidebar-logout-btn" onClick={handleLogout}>
+            <span>↪</span>
+            Log out
+          </button>
+        </div>
+      </header>
+
+      <div className="page-scroll">
+        <Outlet />
+      </div>
+    </div>
+  );
+};
