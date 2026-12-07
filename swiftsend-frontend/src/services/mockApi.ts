@@ -273,6 +273,13 @@ export interface PlatformSettings {
   baseFee: number;
   perKmRate: number;
   serviceFee: number;
+  riderCommissionPercent: number;
+  minWithdrawalAmount?: number;
+  withdrawalFee?: number;
+  capDistanceKm: number;
+  surgeEnabled: boolean;
+  surgeMultiplier: number;
+  peakHours: string;
   activeRegions: string;
   coverageRadiusKm: number;
   pushEnabled: boolean;
@@ -284,20 +291,75 @@ export interface PlatformSettings {
   promoPercentLabel: string;
 }
 
+export interface VehicleTariff {
+  vehicleType: DeliveryRequest["vehicleType"];
+  baseFee: number;
+  includedKm: number;
+  perKmRate: number;
+  minFee: number;
+  maxFee: number;
+}
+
 let platformSettings: PlatformSettings = {
-  baseFee: 14,
+  baseFee: 15,
   perKmRate: 3.5,
-  serviceFee: 5,
-  activeRegions: "Greater Accra, Kumasi",
-  coverageRadiusKm: 35,
+  serviceFee: 2,
+  riderCommissionPercent: 80,
+  minWithdrawalAmount: 20,
+  withdrawalFee: 1,
+  capDistanceKm: 50,
+  surgeEnabled: false,
+  surgeMultiplier: 1.5,
+  peakHours: "07:00-09:00,17:00-19:00",
+  activeRegions: "Greater Accra, Kumasi, Takoradi",
+  coverageRadiusKm: 25,
   pushEnabled: true,
   smsEnabled: true,
   maintenanceMode: false,
   appVersion: "1.0.0",
-  promoTitle: "Your first delivery's on us",
-  promoSubtitle: "Any drop-off under 5km, just this week",
-  promoPercentLabel: "–100%",
+  promoTitle: "Get 20% off your next 3 deliveries",
+  promoSubtitle: "Use code SWIFT20 at checkout",
+  promoPercentLabel: "20% OFF",
 };
+
+let vehicleTariffs: VehicleTariff[] = [
+  { vehicleType: "bike", baseFee: 15, includedKm: 3, perKmRate: 2.5, minFee: 15, maxFee: 60 },
+  { vehicleType: "car", baseFee: 25, includedKm: 3, perKmRate: 3.5, minFee: 25, maxFee: 120 },
+  { vehicleType: "van", baseFee: 40, includedKm: 3, perKmRate: 5.0, minFee: 40, maxFee: 200 },
+  { vehicleType: "truck", baseFee: 80, includedKm: 5, perKmRate: 8.0, minFee: 80, maxFee: 300 },
+];
+
+export async function fetchTariffs(): Promise<VehicleTariff[]> {
+  try {
+    const res = await apiCall<VehicleTariff[]>("/pricing/tariffs");
+    if (res.ok && Array.isArray(res.data)) {
+      vehicleTariffs = res.data;
+      return res.data;
+    }
+  } catch {
+    // Fall back to default tariffs
+  }
+  return [...vehicleTariffs];
+}
+
+export async function updateTariff(
+  vehicleType: VehicleTariff["vehicleType"],
+  patch: Partial<Omit<VehicleTariff, "vehicleType">>
+): Promise<VehicleTariff> {
+  const res = await apiCall<VehicleTariff>(`/admin/pricing/tariffs/${vehicleType}`, {
+    method: "PATCH",
+    body: JSON.stringify(patch),
+  });
+  if (res.ok) {
+    vehicleTariffs = vehicleTariffs.map((t) => (t.vehicleType === vehicleType ? res.data : t));
+    return res.data;
+  }
+  await mockDelay(300);
+  vehicleTariffs = vehicleTariffs.map((t) =>
+    t.vehicleType === vehicleType ? { ...t, ...patch } : t
+  );
+  return vehicleTariffs.find((t) => t.vehicleType === vehicleType)!;
+}
 
 export async function getPlatformSettings(): Promise<PlatformSettings> {
   const res = await apiCall<PlatformSettings>("/settings");
@@ -497,6 +559,25 @@ export async function resetPassword(email: string, newPassword: string): Promise
 // Delivery lifecycle (customer side)
 // ---------------------------------------------------------------------------
 
+export interface DeliveryEstimate {
+  distanceKm: number;
+  etaMinutes: number;
+  includedKm?: number;
+  billableKm?: number;
+  baseFee: number;
+  distanceFee: number;
+  surgeMultiplier?: number;
+  surgeFee?: number;
+  surgeActive?: boolean;
+  deliveryFee?: number;
+  serviceFee: number;
+  totalFee: number;
+  riderPayout?: number;
+  platformFee?: number;
+  capped?: boolean;
+  minApplied?: boolean;
+}
+
 export async function estimateDelivery(input: {
   pickupAddress: string;
   dropoffAddress: string;
@@ -505,11 +586,9 @@ export async function estimateDelivery(input: {
   dropoffLat?: number;
   dropoffLng?: number;
   vehicleType: DeliveryRequest["vehicleType"];
-}): Promise<Pick<DeliveryRequest, "distanceKm" | "etaMinutes" | "baseFee" | "distanceFee" | "serviceFee" | "totalFee">> {
+}): Promise<DeliveryEstimate> {
   try {
-    const res = await apiCall<
-      Pick<DeliveryRequest, "distanceKm" | "etaMinutes" | "baseFee" | "distanceFee" | "serviceFee" | "totalFee">
-    >("/deliveries/estimate", {
+    const res = await apiCall<DeliveryEstimate>("/deliveries/estimate", {
       method: "POST",
       body: JSON.stringify(input),
     });
@@ -520,16 +599,53 @@ export async function estimateDelivery(input: {
     // Fall back to local calculation below if estimate endpoint fails
   }
 
-  await mockDelay(600);
-  const distanceKm = 6 + Math.round(Math.random() * 6 * 10) / 10;
+  await mockDelay(400);
+  const distanceKm = 6.2;
   const etaMinutes = Math.round(distanceKm * 3 + 5);
-  // Pulls live from admin-edited platform settings — change the rates in
-  // Admin → Settings and every new estimate reflects it immediately.
-  const baseFee = platformSettings.baseFee;
-  const distanceFee = Math.round(distanceKm * platformSettings.perKmRate * 100) / 100;
+  const tariff = vehicleTariffs.find((t) => t.vehicleType === input.vehicleType) ?? vehicleTariffs[0];
+  const includedKm = tariff.includedKm;
+  const billableKm = Math.max(0, Math.round((distanceKm - includedKm) * 100) / 100);
+  const baseFee = tariff.baseFee;
+  const distanceFee = Math.round(billableKm * tariff.perKmRate * 100) / 100;
+  let deliveryFee = Math.max(tariff.minFee, baseFee + distanceFee);
+  let capped = false;
+  if (distanceKm <= platformSettings.capDistanceKm && deliveryFee > tariff.maxFee) {
+    deliveryFee = tariff.maxFee;
+    capped = true;
+  }
   const serviceFee = platformSettings.serviceFee;
-  const totalFee = Math.round((baseFee + distanceFee + serviceFee) * 100) / 100;
-  return { distanceKm, etaMinutes, baseFee, distanceFee, serviceFee, totalFee };
+  const totalFee = Math.round((deliveryFee + serviceFee) * 100) / 100;
+  const riderPayout = Math.round(((deliveryFee * platformSettings.riderCommissionPercent) / 100) * 100) / 100;
+  const platformFee = Math.round((totalFee - riderPayout) * 100) / 100;
+  return {
+    distanceKm,
+    etaMinutes,
+    includedKm,
+    billableKm,
+    baseFee,
+    distanceFee,
+    surgeMultiplier: 1.0,
+    surgeFee: 0,
+    surgeActive: false,
+    deliveryFee,
+    serviceFee,
+    totalFee,
+    riderPayout,
+    platformFee,
+    capped,
+    minApplied: false,
+  };
+}
+
+export async function cancelDelivery(deliveryId: string): Promise<void> {
+  if (!deliveryId) return;
+  try {
+    await apiCall(`/deliveries/${encodeURIComponent(deliveryId)}/cancel`, {
+      method: "POST",
+    });
+  } catch {
+    // Non-fatal if offline or already cancelled
+  }
 }
 
 export async function requestRider(
@@ -724,14 +840,64 @@ export async function verifyPaystackPayment(
 export interface IncomingRequest {
   id: string;
   trackingNumber?: string;
+  status?: string;
   pickupAddress: string;
   dropoffAddress: string;
   packageType: string;
   distanceKm: number;
+  pickupDistanceKm?: number;
   payout: number;
   totalFee?: number;
   customerName: string;
   customerPhone?: string;
+}
+
+export interface NearbyRiderMarker {
+  id: string;
+  vehicleType: "bike" | "car" | "van" | "truck";
+  lat: number;
+  lng: number;
+  distanceKm: number;
+}
+
+export async function fetchNearbyRiders(lat: number, lng: number): Promise<NearbyRiderMarker[]> {
+  try {
+    const res = await apiCall<NearbyRiderMarker[]>(
+      `/deliveries/nearby-riders?lat=${encodeURIComponent(lat)}&lng=${encodeURIComponent(lng)}`
+    );
+    if (res.ok && Array.isArray(res.data)) {
+      return res.data;
+    }
+  } catch {
+    // Return empty list if offline
+  }
+  return [];
+}
+
+export async function toggleRiderOnlineStatus(isOnline: boolean): Promise<void> {
+  try {
+    await apiCall("/rider/status", {
+      method: "PATCH",
+      body: JSON.stringify({ isOnline }),
+    });
+  } catch {
+    // Non-fatal if offline
+  }
+}
+
+export async function updateRiderLocation(
+  lat: number,
+  lng: number,
+  deliveryId?: string
+): Promise<void> {
+  try {
+    await apiCall("/rider/location", {
+      method: "POST",
+      body: JSON.stringify({ lat, lng, ...(deliveryId ? { deliveryId } : {}) }),
+    });
+  } catch {
+    // Non-fatal if offline
+  }
 }
 
 export async function fetchAvailableJobs(): Promise<IncomingRequest[]> {
@@ -802,30 +968,158 @@ export async function confirmDeliveryWithOtp(requestId: string, otp: string): Pr
   return otp.length === 4; // mock acceptance criteria
 }
 
+export interface PayoutProviderOption {
+  code: string;
+  name: string;
+  method: "mobile_money" | "bank";
+}
+
+export const GHANA_MOMO_PROVIDERS: PayoutProviderOption[] = [
+  { code: "MTN", name: "MTN Mobile Money", method: "mobile_money" },
+  { code: "VOD", name: "Telecel Cash", method: "mobile_money" },
+  { code: "ATL", name: "AT Money", method: "mobile_money" },
+];
+
+export const GHANA_BANK_PROVIDERS: PayoutProviderOption[] = [
+  { code: "040101", name: "GCB Bank", method: "bank" },
+  { code: "130101", name: "Ecobank Ghana", method: "bank" },
+  { code: "030100", name: "Absa Bank Ghana", method: "bank" },
+  { code: "240101", name: "Fidelity Bank Ghana", method: "bank" },
+  { code: "190101", name: "Stanbic Bank Ghana", method: "bank" },
+  { code: "140101", name: "CalBank", method: "bank" },
+  { code: "280101", name: "Access Bank Ghana", method: "bank" },
+  { code: "340101", name: "Consolidated Bank Ghana (CBG)", method: "bank" },
+  { code: "120101", name: "Zenith Bank Ghana", method: "bank" },
+];
+
+export interface EarningsHistoryItem {
+  id: string;
+  kind?: "earning" | "withdrawal";
+  reference?: string;
+  label: string;
+  when: string;
+  amount: number;
+  grossAmount?: number;
+  fee?: number;
+  netAmount?: number;
+  status?: string;
+  failureReason?: string | null;
+}
+
+export interface EarningsPeriodSummary {
+  amount: number;
+  trips: number;
+}
+
+export interface SavedPayoutAccount {
+  method: "mobile_money" | "bank";
+  providerCode: string;
+  providerName: string;
+  accountNumber: string;
+  accountName: string;
+}
+
 export interface EarningsSummary {
+  availableBalance: number;
+  pendingWithdrawals: number;
+  pendingWithdrawalCount: number;
+  minWithdrawalAmount: number;
+  withdrawalFee: number;
   today: number;
   completedToday: number;
   pendingToday: number;
+  totalTrips?: number;
+  rating?: number;
   onlineHours: number;
-  history: { id: string; label: string; when: string; amount: number }[];
+  periods?: {
+    daily: EarningsPeriodSummary;
+    weekly: EarningsPeriodSummary;
+    monthly: EarningsPeriodSummary;
+  };
+  savedAccount?: SavedPayoutAccount;
+  history: EarningsHistoryItem[];
 }
 
 export async function fetchEarnings(): Promise<EarningsSummary> {
   const res = await apiCall<EarningsSummary>("/rider/earnings");
   if (res.ok) {
-    return res.data;
+    return {
+      ...res.data,
+      availableBalance: res.data.availableBalance ?? res.data.today ?? 0,
+      pendingWithdrawals: res.data.pendingWithdrawals ?? 0,
+      pendingWithdrawalCount: res.data.pendingWithdrawalCount ?? 0,
+      minWithdrawalAmount: res.data.minWithdrawalAmount ?? 20,
+      withdrawalFee: res.data.withdrawalFee ?? 1,
+    };
   }
   await mockDelay(500);
   return {
-    today: 312.8,
-    completedToday: 11,
-    pendingToday: 3,
+    availableBalance: 84.5,
+    pendingWithdrawals: 0,
+    pendingWithdrawalCount: 0,
+    minWithdrawalAmount: 20,
+    withdrawalFee: 1,
+    today: 82.0,
+    completedToday: 2,
+    pendingToday: 0,
+    totalTrips: 11,
+    rating: 4.9,
     onlineHours: 7.4,
+    periods: {
+      daily: { amount: 82.0, trips: 2 },
+      weekly: { amount: 312.8, trips: 11 },
+      monthly: { amount: 1240.0, trips: 42 },
+    },
+    savedAccount: {
+      method: "mobile_money",
+      providerCode: "MTN",
+      providerName: "MTN Mobile Money",
+      accountNumber: "0204451198",
+      accountName: "Kwame Mensah",
+    },
     history: [
-      { id: "e1", label: "Kaneshie → Adenta", when: new Date().toISOString(), amount: 35.5 },
-      { id: "e2", label: "Osu → East Legon", when: new Date().toISOString(), amount: 46.5 },
+      { id: "e1", kind: "earning", label: "Kaneshie → Adenta", when: new Date().toISOString(), amount: 35.5, status: "Credited" },
+      { id: "e2", kind: "earning", label: "Osu → East Legon", when: new Date().toISOString(), amount: 46.5, status: "Credited" },
     ],
   };
+}
+
+export interface RequestWithdrawalInput {
+  amount: number;
+  method: "mobile_money" | "bank";
+  providerCode: string;
+  providerName: string;
+  accountNumber: string;
+  accountName: string;
+}
+
+export interface RiderWithdrawalResponse {
+  id: string;
+  reference: string;
+  amount: number;
+  fee: number;
+  netAmount: number;
+  method: "mobile_money" | "bank";
+  providerCode: string;
+  providerName: string;
+  accountNumber: string;
+  accountName: string;
+  status: string;
+  createdAt: string;
+  availableBalance: number;
+}
+
+export async function requestRiderWithdrawal(
+  input: RequestWithdrawalInput
+): Promise<RiderWithdrawalResponse> {
+  const res = await apiCall<RiderWithdrawalResponse>("/rider/withdrawals", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+  if (res.ok) {
+    return res.data;
+  }
+  throw new Error("Unable to submit withdrawal request right now.");
 }
 
 // ---------------------------------------------------------------------------
@@ -1230,46 +1524,101 @@ export async function deleteAdminDelivery(id: string): Promise<void> {
   adminDeliveriesDb = adminDeliveriesDb.filter((d) => d.id !== id);
 }
 
-export type PaymentStatus = "Success" | "Processing" | "Pending" | "Failed";
+export type PaymentStatus = "Success" | "Processing" | "Pending" | "Failed" | "Rejected";
 export type PaymentType = "Delivery payment" | "Rider payout" | "Refund";
 
 export interface AdminPaymentRow {
   id: string;
+  reference?: string;
+  withdrawalId?: string;
   user: string;
   type: PaymentType;
   amount: number;
+  fee?: number;
+  netAmount?: number;
+  destination?: string | null;
+  failureReason?: string | null;
   status: PaymentStatus;
+  createdAt?: string;
 }
 
 let adminPaymentsDb: AdminPaymentRow[] = [
-  { id: "TXN-88213", user: "Ama Owusu", type: "Delivery payment", amount: 46.5, status: "Success" },
-  { id: "TXN-88212", user: "Kwame Mensah", type: "Rider payout", amount: 980, status: "Processing" },
-  { id: "TXN-88211", user: "Efua Boateng", type: "Refund", amount: 27, status: "Pending" },
+  { id: "TXN-88213", reference: "TXN-88213", user: "Ama Owusu", type: "Delivery payment", amount: 46.5, status: "Success" },
+  { id: "TXN-88212", reference: "TXN-88212", user: "Kwame Mensah", type: "Rider payout", amount: 980, status: "Processing" },
+  { id: "TXN-88211", reference: "TXN-88211", user: "Efua Boateng", type: "Refund", amount: 27, status: "Pending" },
 ];
+
+function mapAdminPaymentStatus(rawStatus: string): PaymentStatus {
+  if (rawStatus === "Paid" || rawStatus === "Success") return "Success";
+  if (rawStatus === "Processing") return "Processing";
+  if (rawStatus === "Rejected") return "Rejected";
+  if (rawStatus === "Failed") return "Failed";
+  return "Pending";
+}
 
 export async function fetchAdminPayments(): Promise<AdminPaymentRow[]> {
   const res = await apiCall<
     Array<{
       id: string;
+      withdrawalId?: string;
+      purpose?: string;
       customerName: string;
+      riderName?: string;
       amount: number;
+      fee?: number;
+      netAmount?: number;
+      destination?: string | null;
+      failureReason?: string | null;
       status: string;
+      transactionRef?: string | null;
+      trackingNumber?: string;
       deliveryId?: string | null;
+      createdAt?: string;
     }>
   >("/admin/payments");
   if (res.ok) {
-    adminPaymentsDb = res.data.map((p) => ({
-      id: p.id,
-      user: p.customerName,
-      type: p.status === "Refunded" ? "Refund" : "Delivery payment",
-      amount: p.amount,
-      status: p.status === "Paid" ? "Success" : p.status === "Failed" ? "Failed" : "Pending",
-    }));
+    adminPaymentsDb = res.data.map((p) => {
+      const isRiderPayout = p.purpose === "rider_payout";
+      return {
+        id: p.id,
+        reference: p.transactionRef || p.trackingNumber || p.id.slice(0, 10),
+        withdrawalId: isRiderPayout ? p.withdrawalId || p.id : undefined,
+        user: isRiderPayout ? p.riderName || p.customerName : p.customerName,
+        type: isRiderPayout
+          ? "Rider payout"
+          : p.status === "Refunded"
+          ? "Refund"
+          : "Delivery payment",
+        amount: p.amount,
+        fee: p.fee,
+        netAmount: p.netAmount,
+        destination: p.destination ?? null,
+        failureReason: p.failureReason ?? null,
+        status: mapAdminPaymentStatus(p.status),
+        createdAt: p.createdAt,
+      };
+    });
     return [...adminPaymentsDb];
   }
 
   await mockDelay(500);
   return [...adminPaymentsDb];
+}
+
+export async function approveAdminWithdrawal(withdrawalId: string): Promise<void> {
+  await apiCall(`/admin/withdrawals/${encodeURIComponent(withdrawalId)}/approve`, {
+    method: "POST",
+  });
+}
+
+export async function rejectAdminWithdrawal(
+  withdrawalId: string,
+  reason?: string
+): Promise<void> {
+  await apiCall(`/admin/withdrawals/${encodeURIComponent(withdrawalId)}/reject`, {
+    method: "POST",
+    body: JSON.stringify({ ...(reason ? { reason } : {}) }),
+  });
 }
 
 export async function createAdminPayment(input: Omit<AdminPaymentRow, "id">): Promise<AdminPaymentRow> {

@@ -21,14 +21,19 @@ const recents: { initials: string; title: string; sub: string; status: string; t
 export const HomePage: React.FC = () => {
   const navigate = useNavigate();
   const { session } = useAuth();
-  const customer = session?.user as CustomerUser;
+  const customer = session?.user as CustomerUser | undefined;
+  const displayName =
+    customer?.fullName?.trim().split(/\s+/)[0] ||
+    customer?.email?.split("@")[0] ||
+    customer?.phone ||
+    "Friend";
 
   return (
     <div>
       <div className="split-layout equal map-right">
         <div className="split-panel boxed">
           <div style={{ padding: "4px 22px 0" }}>
-            <h2 style={{ fontSize: 20 }}>Hi {customer?.fullName?.split(" ")[0] ?? "there"} 👋</h2>
+            <h2 style={{ fontSize: 20 }}>Hi {displayName} 👋</h2>
             <p className="muted" style={{ fontSize: 13, marginTop: 4 }}>
               Where do you need a delivery today?
             </p>

@@ -14,6 +14,8 @@ import { RiderService } from "./rider.service.js";
 import { CompleteJobDto } from "./dto/complete-job.dto.js";
 import { ToggleStatusDto } from "./dto/toggle-status.dto.js";
 import { ResubmitDocumentsDto } from "./dto/resubmit-documents.dto.js";
+import { UpdateLocationDto } from "./dto/update-location.dto.js";
+import { RequestWithdrawalDto } from "./dto/request-withdrawal.dto.js";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard.js";
 import { RolesGuard } from "../auth/guards/roles.guard.js";
 import { Roles } from "../auth/decorators/roles.decorator.js";
@@ -79,10 +81,33 @@ export class RiderController {
   }
 
   @Get("earnings")
-  @ApiOperation({ summary: "Get rider earnings summary and recent history" })
+  @ApiOperation({ summary: "Get rider earnings summary, withdrawable balance, and ledger history" })
   @ApiResponse({ status: 200, description: "Earnings summary" })
   async getEarnings(@CurrentUser() user: CurrentUserPayload) {
     return this.riderService.getEarnings(user.userId);
+  }
+
+  @Get("withdrawals")
+  @ApiOperation({ summary: "Get rider withdrawal requests history" })
+  @ApiResponse({ status: 200, description: "List of rider withdrawals" })
+  async getWithdrawals(@CurrentUser() user: CurrentUserPayload) {
+    return this.riderService.getWithdrawals(user.userId);
+  }
+
+  @Post("withdrawals")
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({
+    summary: "Request a payout withdrawal to Ghana Mobile Money or Bank account",
+    description:
+      "Atomically deducts gross amount from rider walletBalance, applies flat transfer fee, and queues payout for Admin approval & Paystack Transfer.",
+  })
+  @ApiResponse({ status: 201, description: "Withdrawal request submitted" })
+  @ApiResponse({ status: 400, description: "Below minimum amount or insufficient balance" })
+  async requestWithdrawal(
+    @CurrentUser() user: CurrentUserPayload,
+    @Body() dto: RequestWithdrawalDto
+  ) {
+    return this.riderService.requestWithdrawal(user.userId, dto);
   }
 
   @Get("available-jobs")
@@ -107,6 +132,17 @@ export class RiderController {
     @Body() dto: ToggleStatusDto
   ) {
     return this.riderService.toggleOnlineStatus(user.userId, dto.isOnline);
+  }
+
+  @Post("location")
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: "Update rider live GPS or hub coordinates" })
+  @ApiResponse({ status: 200, description: "Rider location updated" })
+  async updateLocation(
+    @CurrentUser() user: CurrentUserPayload,
+    @Body() dto: UpdateLocationDto
+  ) {
+    return this.riderService.updateLocation(user.userId, dto.lat, dto.lng, dto.deliveryId);
   }
 
   @Post("documents")

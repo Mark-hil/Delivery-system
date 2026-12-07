@@ -65,6 +65,14 @@ enum PaymentStatus {
   Abandoned
 }
 
+enum WithdrawalStatus {
+  Pending
+  Processing
+  Paid
+  Rejected
+  Failed
+}
+
 // ---------------------------------------------------------
 // CORE USER & AUTHENTICATION
 // ---------------------------------------------------------
@@ -130,9 +138,17 @@ model RiderProfile {
   lastLongitude  Float?
   lastLocationAt DateTime?
 
-  documents  RiderDocument[]
-  deliveries Delivery[]      @relation("RiderDeliveries")
-  earnings   RiderEarning[]
+  walletBalance       Decimal  @default(0.00) @db.Decimal(12, 2)
+  payoutMethod        String? // "mobile_money" | "bank"
+  payoutProviderCode  String? // "MTN" | "VOD" | "ATL" | GHIPSS bank code
+  payoutProviderName  String?
+  payoutAccountNumber String?
+  payoutAccountName   String?
+
+  documents   RiderDocument[]
+  deliveries  Delivery[]        @relation("RiderDeliveries")
+  earnings    RiderEarning[]
+  withdrawals RiderWithdrawal[]
 }
 
 model AdminProfile {
@@ -189,12 +205,15 @@ model Delivery {
   deliveryType       DeliveryType @default(immediate)
   vehicleType        VehicleType
 
-  distanceKm  Decimal @db.Decimal(8, 2)
-  etaMinutes  Int
-  baseFee     Decimal @db.Decimal(10, 2)
-  distanceFee Decimal @db.Decimal(10, 2)
-  serviceFee  Decimal @db.Decimal(10, 2)
-  totalFee    Decimal @db.Decimal(10, 2)
+  distanceKm      Decimal  @db.Decimal(8, 2)
+  etaMinutes      Int
+  baseFee         Decimal  @db.Decimal(10, 2)
+  distanceFee     Decimal  @db.Decimal(10, 2)
+  serviceFee      Decimal  @db.Decimal(10, 2)
+  totalFee        Decimal  @db.Decimal(10, 2)
+  surgeMultiplier Decimal  @default(1.00) @db.Decimal(4, 2)
+  riderPayout     Decimal? @db.Decimal(10, 2)
+  platformFee     Decimal? @db.Decimal(10, 2)
 
   status        DeliveryStatus @default(pending)
   deliveryOtp   String // 4-digit code required to complete delivery
@@ -275,23 +294,66 @@ model RiderEarning {
   @@index([riderId])
 }
 
+model RiderWithdrawal {
+  id                    String           @id @default(uuid())
+  reference             String           @unique
+  riderId               String
+  rider                 RiderProfile     @relation(fields: [riderId], references: [id], onDelete: Cascade)
+  amount                Decimal          @db.Decimal(10, 2) // Gross deducted from walletBalance
+  fee                   Decimal          @db.Decimal(8, 2)  // Flat transfer fee (default 1.00)
+  netAmount             Decimal          @db.Decimal(10, 2) // Sent to rider (amount - fee)
+  method                String           // "mobile_money" | "bank"
+  providerCode          String
+  providerName          String
+  accountNumber         String
+  accountName           String
+  status                WithdrawalStatus @default(Pending)
+  paystackRecipientCode String?
+  paystackTransferCode  String?
+  failureReason         String?
+  processedById         String?
+  processedAt           DateTime?
+  createdAt             DateTime         @default(now())
+  updatedAt             DateTime         @updatedAt
+
+  @@index([riderId])
+  @@index([status])
+}
+
 // ---------------------------------------------------------
 // LIVE PLATFORM SETTINGS (Dynamic Admin Configuration)
 // ---------------------------------------------------------
 
+model VehicleTariff {
+  vehicleType VehicleType @id
+  baseFee     Decimal     @db.Decimal(8, 2)
+  includedKm  Decimal     @db.Decimal(6, 2)
+  perKmRate   Decimal     @db.Decimal(8, 2)
+  minFee      Decimal     @db.Decimal(8, 2)
+  maxFee      Decimal     @db.Decimal(8, 2)
+  updatedAt   DateTime    @updatedAt
+}
+
 model PlatformSettings {
-  id                Int      @id @default(1)
-  baseFee           Decimal  @default(15.00) @db.Decimal(8, 2)
-  perKmRate         Decimal  @default(3.50) @db.Decimal(8, 2)
-  serviceFee        Decimal  @default(2.00) @db.Decimal(8, 2)
-  activeRegions     String   @default("Greater Accra, Kumasi, Takoradi")
-  coverageRadiusKm  Float    @default(25.0)
-  pushEnabled       Boolean  @default(true)
-  smsEnabled        Boolean  @default(true)
-  maintenanceMode   Boolean  @default(false)
-  appVersion        String   @default("1.0.0")
-  promoTitle        String   @default("Get 20% off your next 3 deliveries")
-  promoSubtitle     String   @default("Use code SWIFT20 at checkout")
-  promoPercentLabel String   @default("20% OFF")
-  updatedAt         DateTime @updatedAt
+  id                     Int      @id @default(1)
+  baseFee                Decimal  @default(15.00) @db.Decimal(8, 2)
+  perKmRate              Decimal  @default(3.50) @db.Decimal(8, 2)
+  serviceFee             Decimal  @default(2.00) @db.Decimal(8, 2)
+  riderCommissionPercent Decimal  @default(80.00) @db.Decimal(5, 2)
+  minWithdrawalAmount    Decimal  @default(20.00) @db.Decimal(8, 2)
+  withdrawalFee          Decimal  @default(1.00) @db.Decimal(8, 2)
+  capDistanceKm          Decimal  @default(50.00) @db.Decimal(6, 2)
+  surgeEnabled           Boolean  @default(false)
+  surgeMultiplier        Decimal  @default(1.50) @db.Decimal(4, 2)
+  peakHours              String   @default("07:00-09:00,17:00-19:00")
+  activeRegions          String   @default("Greater Accra, Kumasi, Takoradi")
+  coverageRadiusKm       Float    @default(25.0)
+  pushEnabled            Boolean  @default(true)
+  smsEnabled             Boolean  @default(true)
+  maintenanceMode        Boolean  @default(false)
+  appVersion             String   @default("1.0.0")
+  promoTitle             String   @default("Get 20% off your next 3 deliveries")
+  promoSubtitle          String   @default("Use code SWIFT20 at checkout")
+  promoPercentLabel      String   @default("20% OFF")
+  updatedAt              DateTime @updatedAt
 }

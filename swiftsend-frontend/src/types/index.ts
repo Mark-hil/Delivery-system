@@ -64,8 +64,13 @@ export type DeliveryStatus =
 
 export interface DeliveryRequest {
   id: string;
+  trackingNumber?: string;
   pickupAddress: string;
   dropoffAddress: string;
+  pickupLat?: number;
+  pickupLng?: number;
+  dropoffLat?: number;
+  dropoffLng?: number;
   packageType: string;
   packageDescription: string;
   weight: string;
@@ -81,6 +86,13 @@ export interface DeliveryRequest {
   status: DeliveryStatus;
   riderId?: string;
   riderName?: string;
+  riderPhone?: string;
+  riderPlate?: string;
+  riderVehicle?: "bike" | "car" | "van" | "truck";
+  riderRating?: number;
+  riderLat?: number;
+  riderLng?: number;
+  deliveryOtp?: string;
   createdAt: string;
 }
 

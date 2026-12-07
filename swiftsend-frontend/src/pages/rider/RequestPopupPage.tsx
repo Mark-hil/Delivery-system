@@ -1,13 +1,16 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { MapBlock } from "@/components/MapBlock";
 import { Button } from "@/components/Button";
 import { useRiderJob } from "@/context/RiderJobContext";
+import { useUI } from "@/context/UIContext";
 import { formatCedis } from "@/utils/formatters";
 
 export const RequestPopupPage: React.FC = () => {
   const navigate = useNavigate();
   const { incomingRequest, acceptIncoming, rejectIncoming } = useRiderJob();
+  const { toast } = useUI();
+  const [accepting, setAccepting] = useState(false);
 
   useEffect(() => {
     if (!incomingRequest) navigate("/rider/dashboard", { replace: true });
@@ -83,8 +86,11 @@ export const RequestPopupPage: React.FC = () => {
             </span>
           </div>
           <Row label="Pickup" value={incomingRequest.pickupAddress} />
+          {incomingRequest.pickupDistanceKm != null && (
+            <Row label="Pickup distance" value={`${incomingRequest.pickupDistanceKm} km from you`} />
+          )}
           <Row label="Destination" value={incomingRequest.dropoffAddress} />
-          <Row label="Distance" value={`${incomingRequest.distanceKm} km`} />
+          <Row label="Trip distance" value={`${incomingRequest.distanceKm} km`} />
           <Row label="Package type" value={incomingRequest.packageType} />
 
           <div className="btn-row" style={{ padding: 0, marginTop: 18 }}>
@@ -98,9 +104,19 @@ export const RequestPopupPage: React.FC = () => {
             />
             <Button
               label="Accept"
+              loading={accepting}
               onClick={async () => {
-                await acceptIncoming();
-                navigate("/rider/pickup", { replace: true });
+                setAccepting(true);
+                try {
+                  await acceptIncoming();
+                  navigate("/rider/pickup", { replace: true });
+                } catch (err: any) {
+                  toast(err?.message ?? "Could not accept this delivery request.");
+                  rejectIncoming();
+                  navigate("/rider/dashboard", { replace: true });
+                } finally {
+                  setAccepting(false);
+                }
               }}
             />
           </div>

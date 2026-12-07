@@ -5,10 +5,12 @@ import {
   UnauthorizedException,
   ForbiddenException,
   Logger,
+  Optional,
 } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import crypto from "crypto";
 import { PrismaService } from "../../database/prisma.service.js";
+import { SmsService } from "../sms/sms.service.js";
 import { InitializeTopupDto } from "./dto/initialize-topup.dto.js";
 import { InitializeDeliveryPaymentDto } from "./dto/initialize-delivery-payment.dto.js";
 import { PaymentStatus } from "@prisma/client";
@@ -32,7 +34,8 @@ export class PaymentsService {
 
   constructor(
     private readonly prisma: PrismaService,
-    private readonly config: ConfigService
+    private readonly config: ConfigService,
+    @Optional() private readonly smsService?: SmsService
   ) {
     const nodeEnv = this.config.get<string>("NODE_ENV") ?? "";
     this.secretKey = this.config.get<string>("PAYSTACK_SECRET_KEY") ?? "";
@@ -514,12 +517,17 @@ export class PaymentsService {
     }
 
     // Idempotency Gate: Check if event has already been recorded
+    const dedupeReference =
+      typeof event === "string" && event.startsWith("transfer.")
+        ? `${event}:${reference}`
+        : reference;
+
     const existingEvent = await this.prisma.paymentWebhookEvent.findUnique({
-      where: { reference },
+      where: { reference: dedupeReference },
     });
 
     if (existingEvent) {
-      this.logger.log(`[PAYSTACK WEBHOOK] Ignoring already processed event for ${reference}`);
+      this.logger.log(`[PAYSTACK WEBHOOK] Ignoring already processed event for ${dedupeReference}`);
       return { status: "success", duplicate: true };
     }
 
@@ -527,7 +535,7 @@ export class PaymentsService {
     await this.prisma.paymentWebhookEvent.create({
       data: {
         event,
-        reference,
+        reference: dedupeReference,
         payload,
       },
     });
@@ -535,9 +543,379 @@ export class PaymentsService {
     if (event === "charge.success") {
       this.logger.log(`[PAYSTACK WEBHOOK] Settle charge.success for ref: ${reference}`);
       await this.verifyTransaction(reference);
+    } else if (event === "transfer.success") {
+      this.logger.log(`[PAYSTACK WEBHOOK] Settle transfer.success for ref: ${reference}`);
+      await this.settleTransferSuccessWebhook(reference, data?.transfer_code);
+    } else if (event === "transfer.failed" || event === "transfer.reversed") {
+      this.logger.warn(`[PAYSTACK WEBHOOK] Refunding ${event} for ref: ${reference}`);
+      await this.refundFailedTransferWebhook(
+        reference,
+        data?.reason || `Paystack event: ${event}`
+      );
     }
 
     return { status: "success" };
+  }
+
+  /**
+   * 4B. ADMIN APPROVAL -> DISBURSE RIDER WITHDRAWAL VIA PAYSTACK TRANSFERS API
+   */
+  async disburseRiderWithdrawal(withdrawalId: string, adminUserId: string) {
+    const withdrawal = await this.prisma.riderWithdrawal.findUnique({
+      where: { id: withdrawalId },
+      include: {
+        rider: {
+          include: { user: true },
+        },
+      },
+    });
+
+    if (!withdrawal) {
+      throw new NotFoundException("Withdrawal request not found");
+    }
+
+    if (withdrawal.status === "Paid") {
+      throw new BadRequestException("This withdrawal has already been disbursed");
+    }
+
+    if (withdrawal.status !== "Pending") {
+      throw new BadRequestException(
+        `Cannot approve withdrawal in '${withdrawal.status}' state`
+      );
+    }
+
+    const claim = await this.prisma.riderWithdrawal.updateMany({
+      where: {
+        id: withdrawalId,
+        status: "Pending",
+      },
+      data: {
+        status: "Processing",
+        processedById: adminUserId,
+        processedAt: new Date(),
+      },
+    });
+
+    if (claim.count === 0) {
+      throw new BadRequestException("Withdrawal is already being processed");
+    }
+
+    const grossAmount = Number(withdrawal.amount);
+    const netAmount = Number(withdrawal.netAmount);
+    const riderPhone = withdrawal.rider?.user?.phone || "";
+
+    if (this.isMock) {
+      const mockRecipient = `RCP_mock_${withdrawal.reference}`;
+      const mockTransfer = `TRF_mock_${withdrawal.reference}`;
+
+      const updated = await this.prisma.riderWithdrawal.update({
+        where: { id: withdrawal.id },
+        data: {
+          status: "Paid",
+          paystackRecipientCode: mockRecipient,
+          paystackTransferCode: mockTransfer,
+          processedById: adminUserId,
+          processedAt: new Date(),
+        },
+      });
+
+      this.logger.log(
+        `[PAYSTACK MOCK TRANSFER] Paid GHS ${netAmount.toFixed(2)} to ${withdrawal.providerName} ${withdrawal.accountNumber} (Ref: ${withdrawal.reference})`
+      );
+
+      if (riderPhone && this.smsService) {
+        try {
+          await this.smsService.sendRiderPayoutAlert(
+            riderPhone,
+            netAmount,
+            withdrawal.providerName,
+            withdrawal.accountNumber,
+            withdrawal.reference
+          );
+        } catch (err: any) {
+          this.logger.warn(`Non-fatal payout SMS error: ${err.message}`);
+        }
+      }
+
+      return {
+        id: updated.id,
+        reference: updated.reference,
+        status: updated.status,
+        amount: Number(updated.amount),
+        fee: Number(updated.fee),
+        netAmount: Number(updated.netAmount),
+        transferCode: updated.paystackTransferCode,
+      };
+    }
+
+    // Live Paystack Transfers API: 1) Create Transfer Recipient -> 2) Initiate Transfer
+    try {
+      const recipientType = withdrawal.method === "mobile_money" ? "mobile_money" : "ghipss";
+      const recipientRes = await fetch(`${this.baseUrl}/transferrecipient`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${this.secretKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          type: recipientType,
+          name: withdrawal.accountName,
+          account_number: withdrawal.accountNumber,
+          bank_code: withdrawal.providerCode,
+          currency: "GHS",
+        }),
+      });
+
+      const recipientJson = await recipientRes.json();
+      if (!recipientRes.ok || !recipientJson.status || !recipientJson.data?.recipient_code) {
+        throw new Error(
+          recipientJson.message || "Paystack rejected transfer recipient details"
+        );
+      }
+
+      const recipientCode: string = recipientJson.data.recipient_code;
+
+      const transferRes = await fetch(`${this.baseUrl}/transfer`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${this.secretKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          source: "balance",
+          amount: Math.round(netAmount * 100), // Pesewas
+          recipient: recipientCode,
+          currency: "GHS",
+          reference: withdrawal.reference,
+          reason: `SwiftSend Rider Payout (${withdrawal.reference})`,
+        }),
+      });
+
+      const transferJson = await transferRes.json();
+      if (!transferRes.ok || !transferJson.status) {
+        throw new Error(transferJson.message || "Paystack transfer initiation failed");
+      }
+
+      const transferStatusRaw = String(transferJson.data?.status || "").toLowerCase();
+      if (transferStatusRaw === "failed" || transferStatusRaw === "reversed") {
+        throw new Error(transferJson.message || "Paystack transfer failed immediately");
+      }
+
+      const nextStatus = transferStatusRaw === "success" ? "Paid" : "Processing";
+      const transferCode: string | null = transferJson.data?.transfer_code ?? null;
+
+      const updated = await this.prisma.riderWithdrawal.update({
+        where: { id: withdrawal.id },
+        data: {
+          status: nextStatus,
+          paystackRecipientCode: recipientCode,
+          paystackTransferCode: transferCode,
+        },
+      });
+
+      if (nextStatus === "Paid" && riderPhone && this.smsService) {
+        try {
+          await this.smsService.sendRiderPayoutAlert(
+            riderPhone,
+            netAmount,
+            withdrawal.providerName,
+            withdrawal.accountNumber,
+            withdrawal.reference
+          );
+        } catch {
+          // Ignore non-fatal SMS error
+        }
+      }
+
+      return {
+        id: updated.id,
+        reference: updated.reference,
+        status: updated.status,
+        amount: Number(updated.amount),
+        fee: Number(updated.fee),
+        netAmount: Number(updated.netAmount),
+        transferCode: updated.paystackTransferCode,
+      };
+    } catch (err: any) {
+      const reason = err?.message || "Paystack transfer failed";
+      this.logger.error(
+        `Paystack payout failed for ${withdrawal.reference}; refunding GHS ${grossAmount}: ${reason}`
+      );
+
+      // Atomically mark Failed and refund full gross amount (including transfer fee) back to rider
+      await this.prisma.$transaction(async (tx) => {
+        const failedClaim = await tx.riderWithdrawal.updateMany({
+          where: { id: withdrawal.id, status: "Processing" },
+          data: {
+            status: "Failed",
+            failureReason: reason,
+          },
+        });
+        if (failedClaim.count > 0) {
+          await tx.riderProfile.update({
+            where: { id: withdrawal.riderId },
+            data: {
+              walletBalance: { increment: grossAmount },
+            },
+          });
+        }
+      });
+
+      if (riderPhone && this.smsService) {
+        try {
+          await this.smsService.sendRiderPayoutRejectedAlert(riderPhone, grossAmount, reason);
+        } catch {
+          // Non-fatal
+        }
+      }
+
+      throw new BadRequestException(
+        `Paystack transfer failed (${reason}). Full GH₵ ${grossAmount.toFixed(2)} has been refunded to the rider's balance.`
+      );
+    }
+  }
+
+  /**
+   * 4C. ADMIN REJECTION -> ATOMICALLY REFUND FULL AMOUNT TO RIDER BALANCE
+   */
+  async rejectRiderWithdrawal(withdrawalId: string, adminUserId: string, reason?: string) {
+    const withdrawal = await this.prisma.riderWithdrawal.findUnique({
+      where: { id: withdrawalId },
+      include: {
+        rider: {
+          include: { user: true },
+        },
+      },
+    });
+
+    if (!withdrawal) {
+      throw new NotFoundException("Withdrawal request not found");
+    }
+
+    const grossAmount = Number(withdrawal.amount);
+    const cleanReason = reason?.trim() || "Rejected by administrator";
+
+    await this.prisma.$transaction(async (tx) => {
+      const claim = await tx.riderWithdrawal.updateMany({
+        where: {
+          id: withdrawalId,
+          status: "Pending",
+        },
+        data: {
+          status: "Rejected",
+          failureReason: cleanReason,
+          processedById: adminUserId,
+          processedAt: new Date(),
+        },
+      });
+
+      if (claim.count === 0) {
+        throw new BadRequestException(
+          `Only pending withdrawals can be rejected (current status: ${withdrawal.status})`
+        );
+      }
+
+      await tx.riderProfile.update({
+        where: { id: withdrawal.riderId },
+        data: {
+          walletBalance: { increment: grossAmount },
+        },
+      });
+    });
+
+    const riderPhone = withdrawal.rider?.user?.phone || "";
+    if (riderPhone && this.smsService) {
+      try {
+        await this.smsService.sendRiderPayoutRejectedAlert(riderPhone, grossAmount, cleanReason);
+      } catch {
+        // Non-fatal
+      }
+    }
+
+    return {
+      id: withdrawal.id,
+      reference: withdrawal.reference,
+      status: "Rejected" as const,
+      refundedAmount: grossAmount,
+      reason: cleanReason,
+    };
+  }
+
+  private async settleTransferSuccessWebhook(reference: string, transferCode?: string) {
+    const withdrawal = await this.prisma.riderWithdrawal?.findUnique?.({
+      where: { reference },
+      include: { rider: { include: { user: true } } },
+    });
+    if (!withdrawal || withdrawal.status === "Paid") return;
+
+    const claim = await this.prisma.riderWithdrawal.updateMany({
+      where: {
+        id: withdrawal.id,
+        status: { in: ["Pending", "Processing"] },
+      },
+      data: {
+        status: "Paid",
+        ...(transferCode ? { paystackTransferCode: transferCode } : {}),
+      },
+    });
+
+    if (claim.count > 0 && withdrawal.rider?.user?.phone && this.smsService) {
+      try {
+        await this.smsService.sendRiderPayoutAlert(
+          withdrawal.rider.user.phone,
+          Number(withdrawal.netAmount),
+          withdrawal.providerName,
+          withdrawal.accountNumber,
+          withdrawal.reference
+        );
+      } catch {
+        // Non-fatal
+      }
+    }
+  }
+
+  private async refundFailedTransferWebhook(reference: string, reason: string) {
+    const withdrawal = await this.prisma.riderWithdrawal?.findUnique?.({
+      where: { reference },
+      include: { rider: { include: { user: true } } },
+    });
+    if (!withdrawal) return;
+
+    const grossAmount = Number(withdrawal.amount);
+
+    const refunded = await this.prisma.$transaction(async (tx) => {
+      const claim = await tx.riderWithdrawal.updateMany({
+        where: {
+          id: withdrawal.id,
+          status: { in: ["Pending", "Processing"] },
+        },
+        data: {
+          status: "Failed",
+          failureReason: reason,
+        },
+      });
+      if (claim.count === 0) return false;
+
+      await tx.riderProfile.update({
+        where: { id: withdrawal.riderId },
+        data: {
+          walletBalance: { increment: grossAmount },
+        },
+      });
+      return true;
+    });
+
+    if (refunded && withdrawal.rider?.user?.phone && this.smsService) {
+      try {
+        await this.smsService.sendRiderPayoutRejectedAlert(
+          withdrawal.rider.user.phone,
+          grossAmount,
+          reason
+        );
+      } catch {
+        // Non-fatal
+      }
+    }
   }
 
   /**

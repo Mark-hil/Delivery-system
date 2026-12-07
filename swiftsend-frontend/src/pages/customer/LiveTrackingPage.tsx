@@ -4,18 +4,18 @@ import { MapBlock, MapNavigationMode } from "@/components/MapBlock";
 import { StatusBadge } from "@/components/Primitives";
 import { useDelivery } from "@/context/DeliveryContext";
 import { useUI } from "@/context/UIContext";
+import { fetchOsrmRoute } from "@/services/geoService";
 import * as api from "@/services/mockApi";
 
 export const LiveTrackingPage: React.FC = () => {
   const navigate = useNavigate();
-  const { draft, current, setCurrent, finishDelivery } = useDelivery();
+  const { draft, current, setCurrent, resetFlow } = useDelivery();
   const { toast } = useUI();
 
-  // Stage 1: "to_pickup" (Rider coming to pickup) -> Stage 2: "to_dropoff" (Rider delivering package)
-  const [navStage, setNavStage] = useState<MapNavigationMode>("to_pickup");
-  const [etaMin, setEtaMin] = useState(4);
+  const [remainingKm, setRemainingKm] = useState<number | null>(null);
+  const [liveEtaMin, setLiveEtaMin] = useState<number | null>(null);
 
-  // Poll real delivery status from backend every 3 seconds to respond to rider's real actions
+  // Poll real delivery status & live rider GPS from backend every 3 seconds
   useEffect(() => {
     let cancelled = false;
     let timerId: ReturnType<typeof setTimeout> | null = null;
@@ -28,13 +28,15 @@ export const LiveTrackingPage: React.FC = () => {
 
         setCurrent(fresh);
 
-        // When rider confirms package pickup, switch to stage 2
-        if (fresh.status === "pickedUp" || fresh.status === "inTransit") {
-          setNavStage("to_dropoff");
-          setEtaMin(5);
-        } else if (fresh.status === "delivered") {
+        if (fresh.status === "delivered") {
           toast("🎉 Package delivered successfully!");
           navigate("/customer/completed", { replace: true });
+          return;
+        }
+        if (fresh.status === "cancelled") {
+          toast("This delivery was cancelled.");
+          resetFlow();
+          navigate("/customer/home", { replace: true });
           return;
         }
       } catch {
@@ -46,22 +48,76 @@ export const LiveTrackingPage: React.FC = () => {
       }
     };
 
-    timerId = setTimeout(pollStatus, 3000);
-
-    const tick = setInterval(() => {
-      setEtaMin((m) => Math.max(1, m - 1));
-    }, 15000);
+    pollStatus();
 
     return () => {
       cancelled = true;
       if (timerId) clearTimeout(timerId);
-      clearInterval(tick);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [current?.id]);
 
+  const isDelivering =
+    current?.status === "pickedUp" || current?.status === "inTransit";
+  const navStage: MapNavigationMode = isDelivering ? "to_dropoff" : "to_pickup";
+
   const pickupAddr = current?.pickupAddress || draft.pickupAddress;
   const dropoffAddr = current?.dropoffAddress || draft.dropoffAddress;
+
+  const pickupCoords =
+    current?.pickupLat != null && current?.pickupLng != null
+      ? { lat: current.pickupLat, lng: current.pickupLng }
+      : draft.pickupLat != null && draft.pickupLng != null
+      ? { lat: draft.pickupLat, lng: draft.pickupLng }
+      : undefined;
+
+  const dropoffCoords =
+    current?.dropoffLat != null && current?.dropoffLng != null
+      ? { lat: current.dropoffLat, lng: current.dropoffLng }
+      : draft.dropoffLat != null && draft.dropoffLng != null
+      ? { lat: draft.dropoffLat, lng: draft.dropoffLng }
+      : undefined;
+
+  const riderCoords =
+    current?.riderLat != null && current?.riderLng != null
+      ? { lat: current.riderLat, lng: current.riderLng }
+      : undefined;
+
+  const targetCoords = isDelivering ? dropoffCoords : pickupCoords;
+
+  // Compute real road distance & ETA from live rider GPS to current target (pickup or drop-off)
+  useEffect(() => {
+    if (!riderCoords || !targetCoords) {
+      setRemainingKm(isDelivering ? current?.distanceKm ?? null : null);
+      setLiveEtaMin(isDelivering ? current?.etaMinutes ?? null : null);
+      return;
+    }
+    let cancelled = false;
+    fetchOsrmRoute(riderCoords, targetCoords).then((r) => {
+      if (cancelled) return;
+      setRemainingKm(r.distanceKm);
+      setLiveEtaMin(r.durationMin);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    riderCoords?.lat,
+    riderCoords?.lng,
+    targetCoords?.lat,
+    targetCoords?.lng,
+    isDelivering,
+    current?.distanceKm,
+    current?.etaMinutes,
+  ]);
+
+  const vehicleSubtitle = [
+    current?.riderVehicle ? current.riderVehicle.toUpperCase() : null,
+    current?.riderPlate ?? null,
+    current?.riderRating != null ? `⭐ ${current.riderRating}` : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
   return (
     <div className="page" style={{ position: "relative" }}>
@@ -72,23 +128,14 @@ export const LiveTrackingPage: React.FC = () => {
             height={480}
             routeColor="#4285F4"
             navigationMode={navStage}
-            fullscreenButtonPosition="bottom-right"
             pickupAddress={pickupAddr}
             dropoffAddress={dropoffAddr}
-            pickupCoords={
-              draft.pickupLat != null && draft.pickupLng != null
-                ? { lat: draft.pickupLat, lng: draft.pickupLng }
-                : undefined
-            }
-            dropoffCoords={
-              draft.dropoffLat != null && draft.dropoffLng != null
-                ? { lat: draft.dropoffLat, lng: draft.dropoffLng }
-                : undefined
-            }
-            animateRider
+            pickupCoords={pickupCoords}
+            dropoffCoords={dropoffCoords}
+            riderCoords={riderCoords}
           />
 
-          {/* Top status card with stage switcher */}
+          {/* Live status overlay driven strictly by real backend status & GPS */}
           <div
             className="tracking-overlay-card"
             style={{
@@ -108,79 +155,49 @@ export const LiveTrackingPage: React.FC = () => {
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
               <div>
                 <div className="muted" style={{ fontSize: 10.5 }}>
-                  {navStage === "to_pickup"
-                    ? "🏍 Rider coming to pickup"
-                    : "📦 Rider delivering to destination"}
+                  {isDelivering
+                    ? "📦 Rider delivering to destination"
+                    : "🏍 Rider heading to pickup"}
                 </div>
                 <div
                   style={{
                     fontFamily: "var(--font-display)",
-                    fontSize: 16.5,
+                    fontSize: 16,
                     color: "#185ABC",
                     marginTop: 1,
                   }}
                 >
-                  {etaMin} min away
+                  {liveEtaMin != null
+                    ? `~${liveEtaMin} min away`
+                    : riderCoords
+                    ? "Calculating live ETA…"
+                    : "Waiting for rider GPS…"}
                 </div>
               </div>
               <StatusBadge
-                label={navStage === "to_pickup" ? "Heading to pickup" : "In transit"}
+                label={isDelivering ? "In transit" : "Heading to pickup"}
                 tone="blue"
               />
             </div>
 
-            {/* Interactive stage pills so the customer can view both legs anytime */}
-            <div
-              style={{
-                display: "flex",
-                gap: 6,
-                marginTop: 10,
-                background: "#F1F5F9",
-                padding: 4,
-                borderRadius: 10,
-              }}
-            >
-              <button
-                type="button"
-                onClick={() => {
-                  setNavStage("to_pickup");
-                  setEtaMin(4);
-                }}
+            {current?.deliveryOtp && (
+              <div
                 style={{
-                  flex: 1,
-                  border: "none",
-                  borderRadius: 7,
-                  padding: "5px 8px",
-                  fontSize: 11,
-                  fontWeight: 700,
-                  cursor: "pointer",
-                  background: navStage === "to_pickup" ? "#4285F4" : "transparent",
-                  color: navStage === "to_pickup" ? "#FFFFFF" : "#475569",
+                  marginTop: 8,
+                  paddingTop: 8,
+                  borderTop: "1px dashed var(--line)",
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  fontSize: 11.5,
                 }}
               >
-                1. Coming to Pickup
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setNavStage("to_dropoff");
-                  setEtaMin(6);
-                }}
-                style={{
-                  flex: 1,
-                  border: "none",
-                  borderRadius: 7,
-                  padding: "5px 8px",
-                  fontSize: 11,
-                  fontWeight: 700,
-                  cursor: "pointer",
-                  background: navStage === "to_dropoff" ? "#4285F4" : "transparent",
-                  color: navStage === "to_dropoff" ? "#FFFFFF" : "#475569",
-                }}
-              >
-                2. Delivering Package
-              </button>
-            </div>
+                <span className="muted">Delivery OTP (share on drop-off)</span>
+                <strong style={{ fontFamily: "var(--font-display)", fontSize: 13.5, color: "var(--green-dark)" }}>
+                  🔐 {current.deliveryOtp}
+                </strong>
+              </div>
+            )}
           </div>
         </div>
 
@@ -203,21 +220,27 @@ export const LiveTrackingPage: React.FC = () => {
               🏍
             </div>
             <div style={{ flex: 1 }}>
-              <div style={{ fontWeight: 700, fontSize: 14 }}>{current?.riderName ?? "Kwame Mensah"}</div>
-              <div className="muted" style={{ fontSize: 11.5, marginTop: 2 }}>
-                Honda CB125 · GT 4471-22 · ⭐ 4.9
+              <div style={{ fontWeight: 700, fontSize: 14 }}>
+                {current?.riderName ?? "Assigned rider"}
               </div>
+              {vehicleSubtitle && (
+                <div className="muted" style={{ fontSize: 11.5, marginTop: 2 }}>
+                  {vehicleSubtitle}
+                </div>
+              )}
             </div>
-            <div className="muted" style={{ fontSize: 11, textAlign: "right" }}>
-              {navStage === "to_pickup" ? "1.3 km" : "2.1 km"}
-              <br />
-              remaining
-            </div>
+            {remainingKm != null && (
+              <div className="muted" style={{ fontSize: 11, textAlign: "right" }}>
+                {remainingKm} km
+                <br />
+                remaining
+              </div>
+            )}
           </div>
 
           <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 8 }}>
             <a
-              href="tel:+233204451198"
+              href={current?.riderPhone ? `tel:${current.riderPhone}` : undefined}
               className="btn"
               style={{ background: "var(--green-soft)", color: "var(--green-dark)" }}
             >

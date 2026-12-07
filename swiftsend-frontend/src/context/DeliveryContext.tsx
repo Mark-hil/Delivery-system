@@ -30,6 +30,7 @@ interface DeliveryContextValue {
   confirmRequest: (paymentMethod?: "wallet" | "mobile_money" | "card") => Promise<DeliveryRequest | undefined>;
   waitForMatch: () => Promise<DeliveryRequest | null>;
   finishDelivery: () => Promise<void>;
+  cancelCurrentDelivery: () => Promise<void>;
   resetFlow: () => void;
 }
 
@@ -100,7 +101,16 @@ export const DeliveryProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const confirmRequest = useCallback(
     async (paymentMethod: "wallet" | "mobile_money" | "card" = "mobile_money") => {
       if (!estimate) return undefined;
-      const delivery = await api.requestRider({ ...draft, ...estimate, paymentMethod });
+      const delivery = await api.requestRider({
+        ...draft,
+        distanceKm: estimate.distanceKm,
+        etaMinutes: estimate.etaMinutes,
+        baseFee: estimate.baseFee,
+        distanceFee: estimate.distanceFee,
+        serviceFee: estimate.serviceFee,
+        totalFee: estimate.totalFee,
+        paymentMethod,
+      });
       setCurrent(delivery);
       return delivery;
     },
@@ -134,6 +144,15 @@ export const DeliveryProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     setCurrent(null);
   }, []);
 
+  const cancelCurrentDelivery = useCallback(async () => {
+    if (current?.id) {
+      await api.cancelDelivery(current.id);
+    }
+    setDraftState(defaultDraft);
+    setEstimate(null);
+    setCurrent(null);
+  }, [current?.id]);
+
   const value: DeliveryContextValue = {
     draft,
     setDraft,
@@ -146,6 +165,7 @@ export const DeliveryProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     confirmRequest,
     waitForMatch,
     finishDelivery,
+    cancelCurrentDelivery,
     resetFlow,
   };
 

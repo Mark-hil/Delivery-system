@@ -1,13 +1,75 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Card } from "@/components/Primitives";
 import { Button } from "@/components/Button";
 import { MapBlock } from "@/components/MapBlock";
 import { useDelivery } from "@/context/DeliveryContext";
+import { fetchOsrmRoute } from "@/services/geoService";
+import * as api from "@/services/mockApi";
 
 export const RiderFoundPage: React.FC = () => {
   const navigate = useNavigate();
-  const { draft, current, resetFlow } = useDelivery();
+  const { draft, current, setCurrent, cancelCurrentDelivery } = useDelivery();
+  const [pickupEtaMin, setPickupEtaMin] = useState<number | null>(null);
+  const [pickupDistKm, setPickupDistKm] = useState<number | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    const refresh = async () => {
+      if (!current?.id || cancelled) return;
+      const fresh = await api.fetchDeliveryById(current.id);
+      if (fresh && !cancelled) {
+        setCurrent(fresh);
+      }
+    };
+    refresh();
+    const timer = setInterval(refresh, 3000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [current?.id]);
+
+  const pickupCoords =
+    current?.pickupLat != null && current?.pickupLng != null
+      ? { lat: current.pickupLat, lng: current.pickupLng }
+      : draft.pickupLat != null && draft.pickupLng != null
+      ? { lat: draft.pickupLat, lng: draft.pickupLng }
+      : undefined;
+
+  const dropoffCoords =
+    current?.dropoffLat != null && current?.dropoffLng != null
+      ? { lat: current.dropoffLat, lng: current.dropoffLng }
+      : draft.dropoffLat != null && draft.dropoffLng != null
+      ? { lat: draft.dropoffLat, lng: draft.dropoffLng }
+      : undefined;
+
+  const riderCoords =
+    current?.riderLat != null && current?.riderLng != null
+      ? { lat: current.riderLat, lng: current.riderLng }
+      : undefined;
+
+  useEffect(() => {
+    if (!riderCoords || !pickupCoords) return;
+    let cancelled = false;
+    fetchOsrmRoute(riderCoords, pickupCoords).then((r) => {
+      if (cancelled) return;
+      setPickupDistKm(r.distanceKm);
+      setPickupEtaMin(r.durationMin);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [riderCoords?.lat, riderCoords?.lng, pickupCoords?.lat, pickupCoords?.lng]);
+
+  const vehicleSubtitle = [
+    current?.riderVehicle ? current.riderVehicle.toUpperCase() : null,
+    current?.riderPlate ?? null,
+    current?.riderRating != null ? `⭐ ${current.riderRating}` : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
   return (
     <div className="page">
@@ -18,19 +80,11 @@ export const RiderFoundPage: React.FC = () => {
             height={250}
             pickupAddress={current?.pickupAddress || draft.pickupAddress}
             dropoffAddress={current?.dropoffAddress || draft.dropoffAddress}
-            pickupCoords={
-              draft.pickupLat != null && draft.pickupLng != null
-                ? { lat: draft.pickupLat, lng: draft.pickupLng }
-                : undefined
-            }
-            dropoffCoords={
-              draft.dropoffLat != null && draft.dropoffLng != null
-                ? { lat: draft.dropoffLat, lng: draft.dropoffLng }
-                : undefined
-            }
+            pickupCoords={pickupCoords}
+            dropoffCoords={dropoffCoords}
+            riderCoords={riderCoords}
             navigationMode="to_pickup"
-            animateRider
-            badge="🏍 Rider accepted · Coming to pickup"
+            badge="🏍 Rider accepted · Heading to pickup"
           />
         </div>
 
@@ -53,26 +107,31 @@ export const RiderFoundPage: React.FC = () => {
             >
               🏍
             </div>
-            <h3 style={{ fontSize: 17 }}>{current?.riderName ?? "Kwame Mensah"}</h3>
-            <p className="muted" style={{ fontSize: 12.5, marginTop: 3 }}>
-              Honda CB125 · GT 4471-22 · ⭐ 4.9
-            </p>
+            <h3 style={{ fontSize: 17 }}>{current?.riderName ?? "Assigned rider"}</h3>
+            {vehicleSubtitle && (
+              <p className="muted" style={{ fontSize: 12.5, marginTop: 3 }}>
+                {vehicleSubtitle}
+              </p>
+            )}
           </div>
 
           <div style={{ margin: "14px 0" }}>
             <Card style={{ textAlign: "center", border: "1px solid rgba(66,133,244,0.25)", background: "#EFF6FF" }}>
-              <div style={{ fontFamily: "var(--font-display)", fontSize: 19, color: "#185ABC" }}>
-                Arriving at pickup in 4 min
+              <div style={{ fontFamily: "var(--font-display)", fontSize: 18, color: "#185ABC" }}>
+                {pickupEtaMin != null
+                  ? `Arriving at pickup in ~${pickupEtaMin} min`
+                  : "Rider is on the way to pickup"}
               </div>
               <div className="muted" style={{ fontSize: 11.5, marginTop: 3 }}>
-                Following blue route to {(current?.pickupAddress || draft.pickupAddress).split(",")[0]}
+                {pickupDistKm != null ? `${pickupDistKm} km away · ` : ""}
+                Heading to {(current?.pickupAddress || draft.pickupAddress).split(",")[0]}
               </div>
             </Card>
           </div>
 
           <div className="btn-row" style={{ padding: 0, marginTop: 4, marginBottom: 12 }}>
             <a
-              href="tel:+233204451198"
+              href={current?.riderPhone ? `tel:${current.riderPhone}` : undefined}
               className="btn"
               style={{ background: "var(--green-soft)", color: "var(--green-dark)" }}
             >
@@ -95,8 +154,8 @@ export const RiderFoundPage: React.FC = () => {
             <Button
               label="Cancel"
               variant="danger"
-              onClick={() => {
-                resetFlow();
+              onClick={async () => {
+                await cancelCurrentDelivery();
                 navigate("/customer/home", { replace: true });
               }}
             />

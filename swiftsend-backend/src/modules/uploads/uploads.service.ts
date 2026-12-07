@@ -4,6 +4,8 @@ import { S3Client, PutObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { v2 as cloudinary, UploadApiResponse } from "cloudinary";
 import { randomUUID } from "crypto";
+import * as fs from "fs/promises";
+import * as path from "path";
 import { PresignedUrlDto } from "./dto/presigned-url.dto.js";
 import { DirectUploadDto } from "./dto/direct-upload.dto.js";
 
@@ -92,13 +94,29 @@ export class UploadsService {
       }
     }
 
-    // Local / Dev Fallback: return consistent mock URL if credentials not provided
+    // Local / Dev Fallback: save the base64 file to disk under ./uploads/ so GET /uploads/... serves the actual image
     const backendUrl = this.config.get<string>("BACKEND_URL") ?? "http://localhost:4000";
-    const fileKey = `${ownerPrefix}${kind}s/${uniqueId}.jpg`;
+    const dataUriMatch = dto.dataUri.match(/^data:([^;]+);base64,(.+)$/s);
+    const detectedMime = dataUriMatch?.[1]?.toLowerCase() ?? "image/jpeg";
+    const ext = MIME_TO_EXT[detectedMime] ?? "jpg";
+    const safeOwnerPrefix = ownerPrefix.replace(/[^a-zA-Z0-9_-]/g, "");
+    const relativeKey = `${safeOwnerPrefix ? `${safeOwnerPrefix}/` : ""}${kind}s/${uniqueId}.${ext}`;
+    const absoluteFilePath = path.resolve(process.cwd(), "uploads", relativeKey);
+
+    try {
+      await fs.mkdir(path.dirname(absoluteFilePath), { recursive: true });
+      if (dataUriMatch?.[2]) {
+        const buffer = Buffer.from(dataUriMatch[2], "base64");
+        await fs.writeFile(absoluteFilePath, buffer);
+      }
+    } catch (err: any) {
+      this.logger.warn(`Could not persist local upload file ${absoluteFilePath}: ${err.message}`);
+    }
+
     return {
-      publicUrl: `${backendUrl}/uploads/${fileKey}`,
-      fileKey,
-      format: "jpg",
+      publicUrl: `${backendUrl}/uploads/${relativeKey}`,
+      fileKey: relativeKey,
+      format: ext,
     };
   }
 

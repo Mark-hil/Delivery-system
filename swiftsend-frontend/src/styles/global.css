@@ -806,9 +806,9 @@ a {
   height: 230px;
 }
 
-/* Uber-style clean silver-slate street canvas */
+/* Full-color Google Maps street canvas */
 .map-block .leaflet-tile-pane {
-  filter: grayscale(82%) contrast(106%) brightness(104%);
+  filter: contrast(102%) saturate(105%);
 }
 
 .map-block.flat {

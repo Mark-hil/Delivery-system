@@ -10,6 +10,7 @@ import {
   resolveSyncGhanaCoords,
   reverseGeocodeGhana,
 } from "@/services/geoService";
+import { fetchNearbyRiders } from "@/services/mockApi";
 
 export type MapNavigationMode = "preview" | "to_pickup" | "to_dropoff";
 
@@ -27,7 +28,6 @@ interface Props {
   showRoute?: boolean;
   interactivePins?: boolean;
   showNearbyRiders?: boolean;
-  animateRider?: boolean;
   autoLocateUser?: boolean;
   onPickupChange?: (place: { address: string; lat: number; lng: number }) => void;
   onDropoffChange?: (place: { address: string; lat: number; lng: number }) => void;
@@ -69,7 +69,6 @@ export const MapBlock: React.FC<Props> = ({
   showRoute = true,
   interactivePins = false,
   showNearbyRiders = false,
-  animateRider = false,
   autoLocateUser = false,
   onPickupChange,
   onDropoffChange,
@@ -229,15 +228,10 @@ export const MapBlock: React.FC<Props> = ({
 
   useEffect(() => {
     let cancelled = false;
-    let riderInterval: ReturnType<typeof setInterval> | null = null;
     const container = mapContainerRef.current;
     if (!container) return;
 
     const cleanupMaps = () => {
-      if (riderInterval) {
-        clearInterval(riderInterval);
-        riderInterval = null;
-      }
       if (leafletInstanceRef.current) {
         leafletInstanceRef.current.remove();
         leafletInstanceRef.current = null;
@@ -248,11 +242,13 @@ export const MapBlock: React.FC<Props> = ({
       }
     };
 
-    // Rider approach origin when navigationMode === "to_pickup" (~1.3 km away from pickup)
-    const computedRiderOrigin: Coords = riderCoords ?? {
-      lat: Number((pickup.lat - 0.0095).toFixed(6)),
-      lng: Number((pickup.lng - 0.0082).toFixed(6)),
-    };
+    const hasRealRiderCoords =
+      riderCoords != null &&
+      Number.isFinite(riderCoords.lat) &&
+      Number.isFinite(riderCoords.lng);
+
+    const vehicleEmoji = (vt?: string) =>
+      vt === "car" ? "🚗" : vt === "van" ? "🚐" : vt === "truck" ? "🚛" : "🏍";
 
     const initUberStyleLeafletMap = async () => {
       if (cancelled || !mapContainerRef.current) return;
@@ -273,9 +269,19 @@ export const MapBlock: React.FC<Props> = ({
       });
       leafletInstanceRef.current = map;
 
-      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-        maxZoom: 19,
-      }).addTo(map);
+      const googleTiles = L.tileLayer("https://mt{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}", {
+        subdomains: ["0", "1", "2", "3"],
+        maxZoom: 20,
+      });
+      let switchedToOsm = false;
+      googleTiles.on("tileerror", () => {
+        if (switchedToOsm) return;
+        switchedToOsm = true;
+        L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+          maxZoom: 19,
+        }).addTo(map);
+      });
+      googleTiles.addTo(map);
 
       const activeCoreColor = resolveCssColor(routeColor);
       const activeBorderColor =
@@ -332,19 +338,18 @@ export const MapBlock: React.FC<Props> = ({
       }
 
       if (showNearbyRiders) {
-        const riderOffsets = [
-          { dLat: 0.0034, dLng: -0.0041 },
-          { dLat: -0.0029, dLng: 0.0038 },
-          { dLat: 0.0048, dLng: 0.0027 },
-          { dLat: -0.0041, dLng: -0.0032 },
-        ];
-        riderOffsets.forEach((off) => {
-          const bikeIcon = L.divIcon({
-            className: "swiftsend-rider-bike",
-            html: `<div style="width:28px;height:28px;border-radius:50%;background:#111827;border:2px solid #FFFFFF;box-shadow:0 3px 10px rgba(0,0,0,0.28);display:flex;align-items:center;justify-content:center;font-size:13px;transform:translate(-14px,-14px);">🏍</div>`,
-            iconSize: [28, 28],
+        fetchNearbyRiders(pickup.lat, pickup.lng).then((riders) => {
+          if (cancelled || !leafletInstanceRef.current) return;
+          riders.forEach((r) => {
+            const bikeIcon = L.divIcon({
+              className: "swiftsend-rider-bike",
+              html: `<div style="width:28px;height:28px;border-radius:50%;background:#111827;border:2px solid #FFFFFF;box-shadow:0 3px 10px rgba(0,0,0,0.28);display:flex;align-items:center;justify-content:center;font-size:13px;transform:translate(-14px,-14px);">${vehicleEmoji(
+                r.vehicleType
+              )}</div>`,
+              iconSize: [28, 28],
+            });
+            L.marker([r.lat, r.lng], { icon: bikeIcon }).addTo(map);
           });
-          L.marker([pickup.lat + off.dLat, pickup.lng + off.dLng], { icon: bikeIcon }).addTo(map);
         });
       }
 
@@ -361,9 +366,8 @@ export const MapBlock: React.FC<Props> = ({
       };
 
       if (showRoute) {
-        // Always Stage 1 ("to_pickup"): Rider -> Pickup is the primary Google Maps Blue direction line
-        if (navigationMode === "to_pickup") {
-          // Optional subtle dashed preview line from Pickup -> Dropoff so destination stays visible
+        if (navigationMode === "to_pickup" && hasRealRiderCoords && riderCoords) {
+          // Stage 1 ("to_pickup") with real rider GPS: draw Google Maps Blue line from real rider -> pickup
           L.marker([dropoff.lat, dropoff.lng], {
             icon: dropoffIcon,
             draggable: false,
@@ -371,28 +375,17 @@ export const MapBlock: React.FC<Props> = ({
           }).addTo(map);
 
           const approachBounds = L.latLngBounds([
-            [computedRiderOrigin.lat, computedRiderOrigin.lng],
+            [riderCoords.lat, riderCoords.lng],
             [pickup.lat, pickup.lng],
           ]);
           frameCamera(approachBounds, pickup);
 
-          // Render instant Google Maps Blue road line immediately (0ms delay), then refine with OSRM
-          let coords: [number, number][] = buildInstantRoadPreview(computedRiderOrigin, {
+          const initialCoords = buildInstantRoadPreview(riderCoords, {
             lat: pickup.lat,
             lng: pickup.lng,
           });
 
-          // Traversed trail behind rider (soft slate gray)
-          const traversedLine = L.polyline([coords[0]], {
-            color: "#94A3B8",
-            weight: 5,
-            opacity: 0.65,
-            lineCap: "round",
-            lineJoin: "round",
-          }).addTo(map);
-
-          // Google Maps Blue outer road border (#185ABC)
-          const blueBorderLine = L.polyline(coords, {
+          const blueBorderLine = L.polyline(initialCoords, {
             color: activeBorderColor,
             weight: 9,
             opacity: 0.95,
@@ -400,8 +393,7 @@ export const MapBlock: React.FC<Props> = ({
             lineJoin: "round",
           }).addTo(map);
 
-          // Google Maps Blue inner direction line (#4285F4)
-          const blueCoreLine = L.polyline(coords, {
+          const blueCoreLine = L.polyline(initialCoords, {
             color: activeCoreColor,
             weight: 6,
             opacity: 1,
@@ -409,8 +401,6 @@ export const MapBlock: React.FC<Props> = ({
             lineJoin: "round",
           }).addTo(map);
 
-          // Live Rider Marker heading to Pickup
-          let stepIdx = 0;
           const riderComingIcon = L.divIcon({
             className: "swiftsend-live-rider",
             html: `<div style="display:flex;align-items:center;gap:5px;transform:translate(-17px,-17px);">
@@ -420,44 +410,21 @@ export const MapBlock: React.FC<Props> = ({
             iconSize: [34, 34],
           });
 
-          const liveMarker = L.marker(coords[0], {
+          L.marker([riderCoords.lat, riderCoords.lng], {
             icon: riderComingIcon,
             zIndexOffset: 1000,
           }).addTo(map);
 
-          if (animateRider && coords.length >= 2) {
-            riderInterval = setInterval(() => {
-              if (cancelled || coords.length < 2) return;
-              stepIdx = (stepIdx + 1) % coords.length;
-              liveMarker.setLatLng(coords[stepIdx]);
-              traversedLine.setLatLngs(coords.slice(0, stepIdx + 1));
-              const remaining = coords.slice(stepIdx);
-              if (remaining.length >= 2) {
-                blueBorderLine.setLatLngs(remaining);
-                blueCoreLine.setLatLngs(remaining);
-              } else {
-                blueBorderLine.setLatLngs(coords);
-                blueCoreLine.setLatLngs(coords);
-              }
-            }, 800);
-          }
-
-          // Upgrade to exact OSRM street geometry asynchronously
-          fetchOsrmRoute(computedRiderOrigin, {
+          fetchOsrmRoute(riderCoords, {
             lat: pickup.lat,
             lng: pickup.lng,
           }).then((riderToPickupRoute) => {
             if (cancelled || !leafletInstanceRef.current) return;
-            coords = riderToPickupRoute.coordinates;
-            stepIdx = 0;
-            liveMarker.setLatLng(coords[0]);
-            traversedLine.setLatLngs([coords[0]]);
-            blueBorderLine.setLatLngs(coords);
-            blueCoreLine.setLatLngs(coords);
+            blueBorderLine.setLatLngs(riderToPickupRoute.coordinates);
+            blueCoreLine.setLatLngs(riderToPickupRoute.coordinates);
             frameCamera(blueCoreLine.getBounds(), pickup);
           });
 
-          // Also fetch subtle dashed preview of Pickup -> Drop-off in background
           fetchOsrmRoute(
             { lat: pickup.lat, lng: pickup.lng },
             { lat: dropoff.lat, lng: dropoff.lng }
@@ -472,7 +439,7 @@ export const MapBlock: React.FC<Props> = ({
             }).addTo(map);
           });
         } else {
-          // Stage 2 ("to_dropoff") or "preview": Pickup -> Drop-off Google Maps Blue direction line
+          // Stage 2 ("to_dropoff"), "preview", or "to_pickup" waiting for first GPS fix
           const dropoffMarker = L.marker([dropoff.lat, dropoff.lng], {
             icon: dropoffIcon,
             draggable: interactivePins,
@@ -490,29 +457,23 @@ export const MapBlock: React.FC<Props> = ({
             });
           }
 
+          const routeOrigin: Coords =
+            navigationMode === "to_dropoff" && hasRealRiderCoords && riderCoords
+              ? riderCoords
+              : { lat: pickup.lat, lng: pickup.lng };
+
           const initialBounds = L.latLngBounds([
-            [pickup.lat, pickup.lng],
+            [routeOrigin.lat, routeOrigin.lng],
             [dropoff.lat, dropoff.lng],
           ]);
-          frameCamera(initialBounds, pickup);
+          frameCamera(initialBounds, routeOrigin);
 
-          // Render instant Google Maps Blue road line immediately (0ms delay), then refine with OSRM
-          let coords: [number, number][] = buildInstantRoadPreview(
-            { lat: pickup.lat, lng: pickup.lng },
-            { lat: dropoff.lat, lng: dropoff.lng }
-          );
+          const initialCoords = buildInstantRoadPreview(routeOrigin, {
+            lat: dropoff.lat,
+            lng: dropoff.lng,
+          });
 
-          // Traversed line behind rider when animating delivery
-          const traversedLine = L.polyline([coords[0]], {
-            color: "#94A3B8",
-            weight: 5,
-            opacity: 0.65,
-            lineCap: "round",
-            lineJoin: "round",
-          }).addTo(map);
-
-          // Google Maps Blue outer casing (#185ABC)
-          const blueBorderLine = L.polyline(coords, {
+          const blueBorderLine = L.polyline(initialCoords, {
             color: activeBorderColor,
             weight: 9,
             opacity: 0.95,
@@ -520,8 +481,7 @@ export const MapBlock: React.FC<Props> = ({
             lineJoin: "round",
           }).addTo(map);
 
-          // Google Maps Blue inner direction line (#4285F4)
-          const blueCoreLine = L.polyline(coords, {
+          const blueCoreLine = L.polyline(initialCoords, {
             color: activeCoreColor,
             weight: 6,
             opacity: 1,
@@ -529,10 +489,7 @@ export const MapBlock: React.FC<Props> = ({
             lineJoin: "round",
           }).addTo(map);
 
-          let stepIdx = Math.min(1, coords.length - 1);
-          let liveMarker: any = null;
-
-          if ((animateRider || navigationMode === "to_dropoff") && coords.length >= 2) {
+          if (hasRealRiderCoords && riderCoords && navigationMode !== "preview") {
             const liveRiderIcon = L.divIcon({
               className: "swiftsend-live-rider",
               html: `<div style="display:flex;align-items:center;gap:5px;transform:translate(-17px,-17px);">
@@ -542,42 +499,20 @@ export const MapBlock: React.FC<Props> = ({
               iconSize: [34, 34],
             });
 
-            liveMarker = L.marker(coords[stepIdx], {
+            L.marker([riderCoords.lat, riderCoords.lng], {
               icon: liveRiderIcon,
               zIndexOffset: 1000,
             }).addTo(map);
-
-            if (animateRider) {
-              riderInterval = setInterval(() => {
-                if (cancelled || coords.length < 2) return;
-                stepIdx = (stepIdx + 1) % coords.length;
-                liveMarker?.setLatLng(coords[stepIdx]);
-                traversedLine.setLatLngs(coords.slice(0, stepIdx + 1));
-                const remaining = coords.slice(stepIdx);
-                if (remaining.length >= 2) {
-                  blueBorderLine.setLatLngs(remaining);
-                  blueCoreLine.setLatLngs(remaining);
-                } else {
-                  blueBorderLine.setLatLngs(coords);
-                  blueCoreLine.setLatLngs(coords);
-                }
-              }, 800);
-            }
           }
 
-          // Upgrade to exact OSRM street geometry asynchronously
-          fetchOsrmRoute(
-            { lat: pickup.lat, lng: pickup.lng },
-            { lat: dropoff.lat, lng: dropoff.lng }
-          ).then((osrm) => {
+          fetchOsrmRoute(routeOrigin, {
+            lat: dropoff.lat,
+            lng: dropoff.lng,
+          }).then((osrm) => {
             if (cancelled || !leafletInstanceRef.current) return;
-            coords = osrm.coordinates;
-            stepIdx = Math.min(1, coords.length - 1);
-            liveMarker?.setLatLng(coords[stepIdx]);
-            traversedLine.setLatLngs([coords[0]]);
-            blueBorderLine.setLatLngs(coords);
-            blueCoreLine.setLatLngs(coords);
-            frameCamera(blueCoreLine.getBounds(), pickup);
+            blueBorderLine.setLatLngs(osrm.coordinates);
+            blueCoreLine.setLatLngs(osrm.coordinates);
+            frameCamera(blueCoreLine.getBounds(), routeOrigin);
           });
         }
       } else {
@@ -649,13 +584,31 @@ export const MapBlock: React.FC<Props> = ({
 
       if (showRoute) {
         const routeOrigin =
-          navigationMode === "to_pickup"
-            ? computedRiderOrigin
+          navigationMode === "to_pickup" && hasRealRiderCoords && riderCoords
+            ? riderCoords
+            : navigationMode === "to_dropoff" && hasRealRiderCoords && riderCoords
+            ? riderCoords
             : { lat: pickup.lat, lng: pickup.lng };
         const routeDestination =
-          navigationMode === "to_pickup"
+          navigationMode === "to_pickup" && hasRealRiderCoords && riderCoords
             ? { lat: pickup.lat, lng: pickup.lng }
             : { lat: dropoff.lat, lng: dropoff.lng };
+
+        if (hasRealRiderCoords && riderCoords && navigationMode !== "preview") {
+          new gmaps.Marker({
+            position: { lat: riderCoords.lat, lng: riderCoords.lng },
+            map,
+            title: "Rider live location",
+            icon: {
+              path: gmaps.SymbolPath.CIRCLE,
+              scale: 9,
+              fillColor: GOOGLE_BLUE_CORE,
+              fillOpacity: 1,
+              strokeColor: "#FFFFFF",
+              strokeWeight: 3,
+            },
+          });
+        }
 
         const dropoffMarker = new gmaps.Marker({
           position: { lat: dropoff.lat, lng: dropoff.lng },
@@ -765,7 +718,6 @@ export const MapBlock: React.FC<Props> = ({
     showRoute,
     interactivePins,
     showNearbyRiders,
-    animateRider,
     forceFallback,
   ]);
 

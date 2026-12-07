@@ -20,13 +20,30 @@ export const DocumentValidationPage: React.FC = () => {
   const [loading, setLoading] = useState(false);
 
   const setDocumentUri = (kind: string, uri: string) => {
-    setDocuments((prev) => prev.map((d) => (d.kind === kind ? { ...d, uri } : d)));
+    const nextYear = new Date();
+    nextYear.setFullYear(nextYear.getFullYear() + 1);
+    setDocuments((prev) =>
+      prev.map((d) =>
+        d.kind === kind
+          ? {
+              ...d,
+              uri,
+              uploadedAt: new Date().toISOString(),
+              expiresAt: d.required ? nextYear.toISOString() : d.expiresAt,
+            }
+          : d
+      )
+    );
   };
 
   const expiredDocs = documents.filter((d) => d.required && d.expiresAt && daysUntil(d.expiresAt) <= 0);
 
   const submit = async () => {
-    const missing = documents.filter((d) => expiredDocs.some((e) => e.kind === d.kind) && !d.uri);
+    const missing = documents.filter(
+      (d) =>
+        (expiredDocs.some((e) => e.kind === d.kind) && !d.uri) ||
+        (d.required && (!d.uri || d.uri.startsWith("mock://") || d.uri.startsWith("blob:")))
+    );
     if (missing.length) {
       toast(`Please re-upload: ${missing.map((d) => d.label).join(", ")}`);
       return;
@@ -36,6 +53,8 @@ export const DocumentValidationPage: React.FC = () => {
       const updated = await api.riderSubmitDocuments(rider.id, documents);
       await updateRiderUser(updated);
       toast("Documents submitted — you're all set to keep accepting deliveries.");
+    } catch (err: any) {
+      toast(err?.message ?? "Failed to submit documents. Please try again.");
     } finally {
       setLoading(false);
     }

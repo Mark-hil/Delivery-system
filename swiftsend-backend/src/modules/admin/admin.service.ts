@@ -3,10 +3,12 @@ import {
   NotFoundException,
   ConflictException,
   BadRequestException,
+  Optional,
 } from "@nestjs/common";
 import * as bcrypt from "bcrypt";
 import { PrismaService } from "../../database/prisma.service.js";
 import { DispatchGateway } from "../dispatch/dispatch.gateway.js";
+import { PaymentsService } from "../payments/payments.service.js";
 import { CreateUserDto } from "./dto/create-user.dto.js";
 import { UpdateUserStatusDto } from "./dto/update-user-status.dto.js";
 import { UpdateRiderApprovalDto } from "./dto/update-rider-approval.dto.js";
@@ -36,7 +38,8 @@ function getInitials(name: string): string {
 export class AdminService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly dispatchGateway: DispatchGateway
+    private readonly dispatchGateway: DispatchGateway,
+    @Optional() private readonly paymentsService?: PaymentsService
   ) {}
 
   // =========================================================
@@ -599,24 +602,38 @@ export class AdminService {
       where.status = status;
     }
 
-    const payments = await this.prisma.payment.findMany({
-      where,
-      orderBy: { createdAt: "desc" },
-      include: {
-        customer: {
-          include: { user: true },
-        },
-        delivery: {
-          include: {
-            customer: { include: { user: true } },
-            rider: { include: { user: true } },
+    const [payments, withdrawals] = await Promise.all([
+      this.prisma.payment.findMany({
+        where,
+        orderBy: { createdAt: "desc" },
+        include: {
+          customer: {
+            include: { user: true },
+          },
+          delivery: {
+            include: {
+              customer: { include: { user: true } },
+              rider: { include: { user: true } },
+            },
           },
         },
-      },
-    });
+      }),
+      this.prisma.riderWithdrawal?.findMany
+        ? this.prisma.riderWithdrawal.findMany({
+            where: status ? { status: status as any } : {},
+            orderBy: { createdAt: "desc" },
+            include: {
+              rider: {
+                include: { user: true },
+              },
+            },
+          })
+        : Promise.resolve([]),
+    ]);
 
-    return payments.map((p) => ({
+    const mappedPayments = payments.map((p) => ({
       id: p.id,
+      purpose: p.purpose || (p.deliveryId ? "delivery_fee" : "wallet_topup"),
       deliveryId: p.deliveryId,
       trackingNumber: p.delivery?.trackingNumber || "N/A (Wallet Top-up)",
       customerName:
@@ -625,11 +642,52 @@ export class AdminService {
         "Customer",
       riderName: p.delivery?.rider?.user.fullName || "N/A",
       amount: Number(p.amount),
+      fee: 0,
+      netAmount: Number(p.amount),
+      destination: null as string | null,
       paymentMethod: p.paymentMethod,
-      status: p.status,
+      status: p.status as string,
       transactionRef: p.transactionRef,
+      failureReason: null as string | null,
       createdAt: p.createdAt.toISOString(),
     }));
+
+    const mappedWithdrawals = (withdrawals ?? []).map((w) => ({
+      id: w.id,
+      withdrawalId: w.id,
+      purpose: "rider_payout",
+      deliveryId: null,
+      trackingNumber: w.reference,
+      customerName: w.rider?.user?.fullName || "Rider",
+      riderName: w.rider?.user?.fullName || "Rider",
+      amount: Number(w.amount),
+      fee: Number(w.fee),
+      netAmount: Number(w.netAmount),
+      destination: `${w.providerName} · ${w.accountNumber} (${w.accountName})`,
+      paymentMethod: w.providerName,
+      status: w.status as string,
+      transactionRef: w.reference,
+      failureReason: w.failureReason,
+      createdAt: w.createdAt.toISOString(),
+    }));
+
+    return [...mappedPayments, ...mappedWithdrawals].sort(
+      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+    );
+  }
+
+  async approveRiderWithdrawal(withdrawalId: string, adminUserId: string) {
+    if (!this.paymentsService) {
+      throw new BadRequestException("Payments service is unavailable");
+    }
+    return this.paymentsService.disburseRiderWithdrawal(withdrawalId, adminUserId);
+  }
+
+  async rejectRiderWithdrawal(withdrawalId: string, adminUserId: string, reason?: string) {
+    if (!this.paymentsService) {
+      throw new BadRequestException("Payments service is unavailable");
+    }
+    return this.paymentsService.rejectRiderWithdrawal(withdrawalId, adminUserId, reason);
   }
 
   async getPaymentById(id: string) {

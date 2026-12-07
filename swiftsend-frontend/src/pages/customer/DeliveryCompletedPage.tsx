@@ -38,10 +38,45 @@ export const DeliveryCompletedPage: React.FC = () => {
           <div className="laptop-card">
             <h3 style={{ fontSize: 15, marginBottom: 10 }}>Trip summary</h3>
             <div style={{ padding: "0 4px" }}>
-              <Row label="Time taken" value={`${estimate?.etaMinutes ?? 24} min`} />
-              <Row label="Distance" value={`${estimate?.distanceKm ?? 7.9} km`} />
-              <Row label="Amount paid" value={formatCedis(current?.totalFee ?? estimate?.totalFee ?? 46.5)} />
+              <Row label="Time taken" value={`${current?.etaMinutes ?? estimate?.etaMinutes ?? 24} min`} />
+              <Row label="Distance" value={`${current?.distanceKm ?? estimate?.distanceKm ?? 7.9} km`} />
               <Row label="Payment method" value="Mobile Money" />
+            </div>
+
+            <h3 style={{ fontSize: 14, marginTop: 16, marginBottom: 8 }}>Fare breakdown</h3>
+            <div style={{ padding: "0 4px" }}>
+              <Row
+                label={
+                  estimate?.includedKm != null
+                    ? `Base fee (incl. first ${estimate.includedKm} km)`
+                    : "Base fee"
+                }
+                value={formatCedis(current?.baseFee ?? estimate?.baseFee ?? 15)}
+              />
+              <Row
+                label={
+                  estimate?.billableKm != null
+                    ? estimate.billableKm > 0
+                      ? `Distance (${estimate.billableKm} km extra)`
+                      : "Distance (within base radius)"
+                    : "Distance fee"
+                }
+                value={formatCedis(current?.distanceFee ?? estimate?.distanceFee ?? 0)}
+              />
+              {estimate?.surgeActive && (estimate.surgeFee ?? 0) > 0 && (
+                <Row
+                  label={`⚡ Peak-hour surge (${estimate.surgeMultiplier}×)`}
+                  value={formatCedis(estimate.surgeFee!)}
+                />
+              )}
+              <Row
+                label="Service fee"
+                value={formatCedis(current?.serviceFee ?? estimate?.serviceFee ?? 2)}
+              />
+              <Row
+                label="Total paid"
+                value={formatCedis(current?.totalFee ?? estimate?.totalFee ?? 46.5)}
+              />
             </div>
 
             <div className="btn-block-group" style={{ padding: "18px 0 0" }}>

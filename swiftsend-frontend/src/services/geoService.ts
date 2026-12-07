@@ -13,10 +13,19 @@ export interface PlaceSuggestion {
    keywords?: string[];
 }
 
+export interface RouteStep {
+  instruction: string;
+  distanceMeters: number;
+  durationSec: number;
+  type?: string;
+  modifier?: string;
+}
+
 export interface OsrmRouteResult {
   coordinates: [number, number][]; // [lat, lng][]
   distanceKm: number;
   durationMin: number;
+  steps?: RouteStep[];
 }
 
 export interface DetectedLocation {
@@ -717,7 +726,7 @@ export async function fetchOsrmRoute(pickup: Coords, dropoff: Coords): Promise<O
   try {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 3200);
-    const url = `https://router.project-osrm.org/route/v1/driving/${pickup.lng},${pickup.lat};${dropoff.lng},${dropoff.lat}?overview=full&geometries=geojson`;
+    const url = `https://router.project-osrm.org/route/v1/driving/${pickup.lng},${pickup.lat};${dropoff.lng},${dropoff.lat}?overview=full&geometries=geojson&steps=true`;
     const res = await fetch(url, { signal: controller.signal });
     clearTimeout(timer);
     if (res.ok) {
@@ -729,6 +738,17 @@ export async function fetchOsrmRoute(pickup: Coords, dropoff: Coords): Promise<O
           geometry?: {
             coordinates?: [number, number][]; // [lng, lat][]
           };
+          legs?: Array<{
+            steps?: Array<{
+              distance: number;
+              duration: number;
+              name?: string;
+              maneuver?: {
+                type?: string;
+                modifier?: string;
+              };
+            }>;
+          }>;
         }>;
       };
       const route = data.routes?.[0];
@@ -737,7 +757,31 @@ export async function fetchOsrmRoute(pickup: Coords, dropoff: Coords): Promise<O
         const coordinates: [number, number][] = rawCoords.map(([lng, lat]) => [lat, lng]);
         const distanceKm = Math.max(1.0, Math.round((route.distance / 1000) * 10) / 10);
         const durationMin = Math.max(6, Math.round(route.duration / 60));
-        const result = { coordinates, distanceKm, durationMin };
+        const rawSteps = route.legs?.[0]?.steps ?? [];
+        const steps: RouteStep[] = rawSteps.map((s) => {
+          const mType = s.maneuver?.type ?? "continue";
+          const mod = s.maneuver?.modifier ? s.maneuver.modifier.replace(/_/g, " ") : "";
+          const street = s.name?.trim() ? ` onto ${s.name.trim()}` : "";
+          let instruction = "Continue";
+          if (mType === "depart") instruction = `Head ${mod || "straight"}${street}`;
+          else if (mType === "arrive") instruction = "Arrive at destination";
+          else if (mType === "turn" || mType === "end of road")
+            instruction = `Turn ${mod || "ahead"}${street}`;
+          else if (mType === "roundabout" || mType === "rotary")
+            instruction = `Enter roundabout${street}`;
+          else if (mType === "merge" || mType === "fork")
+            instruction = `Keep ${mod || "straight"}${street}`;
+          else instruction = `Continue${street}`;
+
+          return {
+            instruction,
+            distanceMeters: Math.round(s.distance),
+            durationSec: Math.round(s.duration),
+            type: mType,
+            modifier: s.maneuver?.modifier,
+          };
+        });
+        const result = { coordinates, distanceKm, durationMin, steps };
         routeCache.set(key, result);
         return result;
       }

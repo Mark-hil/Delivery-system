@@ -4,6 +4,7 @@ import {
   Get,
   Param,
   Post,
+  Query,
   UseGuards,
   HttpCode,
   HttpStatus,
@@ -71,6 +72,21 @@ export class DeliveriesController {
     return this.deliveriesService.getCustomerWallet(user.userId);
   }
 
+  @Get("deliveries/nearby-riders")
+  @ApiOperation({ summary: "Get real online riders near a location for live map markers" })
+  @ApiResponse({ status: 200, description: "List of nearby online rider coordinates" })
+  async getNearbyRiders(
+    @Query("lat") latRaw?: string,
+    @Query("lng") lngRaw?: string
+  ) {
+    const lat = Number(latRaw);
+    const lng = Number(lngRaw);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+      return [];
+    }
+    return this.deliveriesService.getNearbyOnlineRiders(lat, lng);
+  }
+
   @Get("deliveries/:id")
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth("access-token")
@@ -95,6 +111,20 @@ export class DeliveriesController {
     @CurrentUser() user: CurrentUserPayload
   ) {
     return this.deliveriesService.completeByCustomer(id, user);
+  }
+
+  @Post("deliveries/:id/cancel")
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles("customer")
+  @ApiBearerAuth("access-token")
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: "Cancel an active delivery before pickup" })
+  @ApiResponse({ status: 200, description: "Delivery cancelled" })
+  async cancelDelivery(
+    @Param("id") id: string,
+    @CurrentUser() user: CurrentUserPayload
+  ) {
+    return this.deliveriesService.cancelByCustomer(id, user);
   }
 
   @Post("deliveries/:id/rate")

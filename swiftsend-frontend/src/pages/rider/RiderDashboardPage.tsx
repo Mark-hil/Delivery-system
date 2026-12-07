@@ -1,9 +1,11 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { MapBlock } from "@/components/MapBlock";
 import { useAuth } from "@/context/AuthContext";
-import { useRiderJob } from "@/context/RiderJobContext";
+import { useRiderJob, GHANA_RIDER_HUBS } from "@/context/RiderJobContext";
 import { RiderUser } from "@/types";
+import * as api from "@/services/mockApi";
+import { EarningsSummary } from "@/services/mockApi";
 import { documentsExpiringSoon } from "@/services/notifications";
 import { daysUntil, formatCedis } from "@/utils/formatters";
 
@@ -11,22 +13,40 @@ export const RiderDashboardPage: React.FC = () => {
   const navigate = useNavigate();
   const { session } = useAuth();
   const rider = session?.user as RiderUser;
-  const { isOnline, toggleOnline, incomingRequest, activeJob, startListening, listening } = useRiderJob();
+  const {
+    isOnline,
+    toggleOnline,
+    riderLocation,
+    setManualRiderHub,
+    incomingRequest,
+    activeJob,
+    startListening,
+    listening,
+  } = useRiderJob();
+
+  const [earnings, setEarnings] = useState<EarningsSummary | null>(null);
+
+  useEffect(() => {
+    api
+      .fetchEarnings()
+      .then(setEarnings)
+      .catch(() => {});
+  }, [activeJob]);
 
   useEffect(() => {
     if (incomingRequest) navigate("/rider/request-popup");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [incomingRequest]);
 
-  // If rider is online, automatically check for available jobs periodically
+  // If rider is online and has a known zone/GPS, periodically poll nearby matching jobs
   useEffect(() => {
-    if (!isOnline || incomingRequest || activeJob) return;
+    if (!isOnline || !riderLocation || incomingRequest || activeJob) return;
     startListening();
     const interval = setInterval(() => {
       startListening();
     }, 5000);
     return () => clearInterval(interval);
-  }, [isOnline, incomingRequest, activeJob, startListening]);
+  }, [isOnline, riderLocation, incomingRequest, activeJob, startListening]);
 
   const expiringSoon = documentsExpiringSoon(rider?.documents ?? []);
 
@@ -34,12 +54,32 @@ export const RiderDashboardPage: React.FC = () => {
     <div className="split-layout equal map-right">
       <div className="split-panel boxed">
         <div style={{ margin: "0 22px 16px", borderRadius: 20, padding: 20, background: "var(--ink)" }}>
-          <div style={{ color: "rgba(255,255,255,0.7)", fontSize: 11.5 }}>Today's earnings</div>
-          <div style={{ fontFamily: "var(--font-display)", fontSize: 26, color: "white", margin: "6px 0 14px" }}>{formatCedis(312.8)}</div>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <div style={{ color: "rgba(255,255,255,0.7)", fontSize: 11.5 }}>Available balance</div>
+            <button
+              type="button"
+              onClick={() => navigate("/rider/earnings")}
+              style={{
+                border: "none",
+                background: "rgba(255,255,255,0.14)",
+                color: "white",
+                fontSize: 11,
+                fontWeight: 600,
+                padding: "4px 10px",
+                borderRadius: 999,
+                cursor: "pointer",
+              }}
+            >
+              Withdraw →
+            </button>
+          </div>
+          <div style={{ fontFamily: "var(--font-display)", fontSize: 26, color: "white", margin: "6px 0 14px" }}>
+            {formatCedis(earnings?.availableBalance ?? 0)}
+          </div>
           <div style={{ display: "flex", gap: 20 }}>
-            <Stat n="11" l="Completed" />
-            <Stat n="3" l="Pending" />
-            <Stat n={String(rider?.rating || "New")} l="Rating" />
+            <Stat n={formatCedis(earnings?.today ?? 0)} l="Today" />
+            <Stat n={String(earnings?.completedToday ?? 0)} l="Today's trips" />
+            <Stat n={String(earnings?.rating || rider?.rating || "New")} l="Rating" />
           </div>
         </div>
 
@@ -84,17 +124,75 @@ export const RiderDashboardPage: React.FC = () => {
             <button
               className="btn btn-primary"
               style={{ padding: "8px 12px", fontSize: 12 }}
-              onClick={() => navigate("/rider/pickup")}
+              onClick={() =>
+                navigate(
+                  activeJob.status === "pickedUp" || activeJob.status === "inTransit"
+                    ? "/rider/delivery"
+                    : "/rider/pickup"
+                )
+              }
             >
               Continue Active Job →
             </button>
           </div>
         )}
 
+        {/* Operating Zone / City Hub (required if browser GPS is blocked) */}
+        <div
+          style={{
+            margin: "0 22px 14px",
+            padding: "12px 14px",
+            borderRadius: 14,
+            background: riderLocation ? "#F8FAFC" : "var(--warning-soft)",
+            border: `1px solid ${riderLocation ? "var(--line)" : "#FDBA74"}`,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 10,
+          }}
+        >
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontSize: 12, fontWeight: 700, color: riderLocation ? "var(--ink)" : "#9A4B0A" }}>
+              {riderLocation
+                ? `📍 ${riderLocation.source === "gps" ? "Live GPS" : "Operating zone"}: ${riderLocation.label}`
+                : "📍 Select your city to receive nearby requests"}
+            </div>
+            <div className="muted" style={{ fontSize: 11, marginTop: 2 }}>
+              Only pickups near your location are shown
+            </div>
+          </div>
+          <select
+            value={
+              riderLocation?.source === "hub"
+                ? GHANA_RIDER_HUBS.find((h) => h.label === riderLocation.label)?.id ?? ""
+                : ""
+            }
+            onChange={(e) => {
+              const hub = GHANA_RIDER_HUBS.find((h) => h.id === e.target.value);
+              if (hub) setManualRiderHub(hub);
+            }}
+            style={{
+              padding: "6px 8px",
+              borderRadius: 8,
+              border: "1px solid var(--line)",
+              fontSize: 11.5,
+              background: "#FFFFFF",
+              flexShrink: 0,
+            }}
+          >
+            <option value="">{riderLocation ? "Switch city…" : "Choose city…"}</option>
+            {GHANA_RIDER_HUBS.map((h) => (
+              <option key={h.id} value={h.id}>
+                {h.label}
+              </option>
+            ))}
+          </select>
+        </div>
+
         <p style={{ margin: "6px 22px 10px", fontWeight: 600, fontSize: 14.5 }}>New requests</p>
         <button
           onClick={startListening}
-          disabled={!isOnline || listening}
+          disabled={!isOnline || !riderLocation || listening}
           style={{
             display: "flex",
             alignItems: "center",
@@ -104,19 +202,32 @@ export const RiderDashboardPage: React.FC = () => {
             margin: "0 22px 8px",
             padding: 16,
             borderRadius: 16,
-            border: `1.6px dashed ${isOnline ? "var(--green)" : "var(--line)"}`,
+            border: `1.6px dashed ${isOnline && riderLocation ? "var(--green)" : "var(--line)"}`,
             background: "white",
-            color: isOnline ? "var(--green-dark)" : "var(--gray)",
+            color: isOnline && riderLocation ? "var(--green-dark)" : "var(--gray)",
             fontWeight: 600,
             fontSize: 13,
           }}
         >
-          {listening ? "Listening…" : isOnline ? "📡 Listen for a delivery request" : "Go online to receive requests"}
+          {!riderLocation
+            ? "Select your city above to receive local requests"
+            : listening
+            ? "Listening…"
+            : isOnline
+            ? "📡 Listen for nearby delivery requests"
+            : "Go online to receive requests"}
         </button>
       </div>
 
       <div className="split-map">
-        <MapBlock badge="3 requests nearby" showRoute={false} showNearbyRiders autoLocateUser />
+        <MapBlock
+          badge={riderLocation ? `Active in ${riderLocation.label}` : "Set city zone"}
+          pickupAddress={riderLocation?.label}
+          pickupCoords={riderLocation ? { lat: riderLocation.lat, lng: riderLocation.lng } : undefined}
+          showRoute={false}
+          showNearbyRiders
+          autoLocateUser
+        />
       </div>
     </div>
   );

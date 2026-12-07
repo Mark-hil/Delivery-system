@@ -14,6 +14,7 @@ import { DispatchModule } from "./modules/dispatch/dispatch.module.js";
 import { AdminModule } from "./modules/admin/admin.module.js";
 import { SmsModule } from "./modules/sms/sms.module.js";
 import { PaymentsModule } from "./modules/payments/payments.module.js";
+import { PricingModule } from "./modules/pricing/pricing.module.js";
 
 @Module({
   imports: [
@@ -32,6 +33,7 @@ import { PaymentsModule } from "./modules/payments/payments.module.js";
     AuthModule,
     UploadsModule,
     SettingsModule,
+    PricingModule,
     DeliveriesModule,
     RiderModule,
     DispatchModule,

@@ -1,5 +1,9 @@
 import * as dns from "dns";
+import * as path from "path";
+import * as fs from "fs";
+import express from "express";
 import { NestFactory } from "@nestjs/core";
+import { NestExpressApplication } from "@nestjs/platform-express";
 import { ValidationPipe } from "@nestjs/common";
 import { DocumentBuilder, SwaggerModule } from "@nestjs/swagger";
 import helmet from "helmet";
@@ -10,16 +14,32 @@ import { AppModule } from "./app.module.js";
 dns.setDefaultResultOrder("ipv4first");
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule, { rawBody: true });
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, { rawBody: true });
+
+  // Raise JSON body limit so base64 document / selfie uploads don't get truncated or rejected (default is 100KB)
+  app.use(express.json({ limit: "15mb" }));
+  app.use(express.urlencoded({ extended: true, limit: "15mb" }));
 
   const isProd = process.env.NODE_ENV === "production";
 
-  // Security Headers
+  // Security Headers (allow cross-origin image loading from http://localhost:5173)
   app.use(
     helmet({
       contentSecurityPolicy: isProd ? undefined : false, // Allows Swagger UI to render smoothly in non-prod
+      crossOriginResourcePolicy: { policy: "cross-origin" },
     })
   );
+
+  // Serve local fallback uploaded files from /uploads when Cloudinary / S3 is not configured
+  const uploadsRoot = path.resolve(process.cwd(), "uploads");
+  fs.mkdirSync(uploadsRoot, { recursive: true });
+  app.useStaticAssets(uploadsRoot, {
+    prefix: "/uploads/",
+    setHeaders: (res) => {
+      res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
+      res.setHeader("Access-Control-Allow-Origin", process.env.FRONTEND_URL || "*");
+    },
+  });
 
   // Cross-Origin Resource Sharing
   app.enableCors({

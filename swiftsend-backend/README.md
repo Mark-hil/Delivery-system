@@ -14,7 +14,8 @@ Enterprise-grade **NestJS 11 + TypeScript + Prisma 7 (PostgreSQL) + Redis + Sock
 | **Real-Time Dispatch** | Socket.IO (`/dispatch` namespace) | Live job broadcasting, rider GPS streaming, delivery status rooms |
 | **Payments** | Paystack API + Webhooks | Wallet top-ups, delivery checkout, HMAC-SHA512 webhook settlement |
 | **SMS Gateway** | Arkesel SMS API v2 | Authentication OTPs, delivery receiver alerts, rider assignment alerts |
-| **Cloud Storage** | AWS S3 / Cloudflare R2 (`@aws-sdk/client-s3`) | Owner-scoped pre-signed upload URLs for KYC documents & live selfies |
+| **Pricing Engine** | `PricingModule` (`VehicleTariff` + `PlatformSettings`) | Per-vehicle tariffs, included km, min/max caps, peak-hour surge, rider commission split |
+| **Cloud Storage** | Cloudinary / AWS S3 / Local fallback | Direct & signed uploads for KYC documents, live selfies, and proof photos |
 
 ---
 
@@ -146,9 +147,11 @@ npx tsx prisma/seed.ts
 
 ### 4.3 Run Unit & Security Test Suites
 ```bash
-# Type-check and run all Vitest unit & security specs (24 tests across 4 suites)
+# Type-check and run all Vitest unit & security specs (32 tests across 5 suites)
 ./node_modules/.bin/tsc --noEmit && npm test
 ```
+
+> For full documentation on how delivery fees, vehicle tariffs, peak-hour surge, and rider commissions are calculated, see [`../PRICING_ENGINE.md`](../PRICING_ENGINE.md).
 
 ### 4.4 Run Live End-to-End Verification Scripts
 With the backend running (`npm run start:dev`):

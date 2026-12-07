@@ -14,7 +14,7 @@ import {
 } from "class-validator";
 import { Type } from "class-transformer";
 
-const SAFE_URI_REGEX = /^(https?:\/\/|data:image\/(jpeg|png|webp);base64,|\/uploads\/)/i;
+const SAFE_URI_REGEX = /^(https?:\/\/|data:(image\/(jpeg|png|webp|gif|heic)|application\/pdf);base64,|\/uploads\/|mock:\/\/)/i;
 
 export enum VehicleTypeEnum {
   bike = "bike",

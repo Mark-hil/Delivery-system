@@ -20,9 +20,6 @@ export const DocumentUploadRow: React.FC<Props> = ({ document, onChange }) => {
     try {
       const cloudUrl = await uploadMediaToCloud(file, "document");
       onChange(cloudUrl);
-    } catch {
-      const fallbackUrl = URL.createObjectURL(file);
-      onChange(fallbackUrl);
     } finally {
       setUploading(false);
     }
@@ -30,6 +27,7 @@ export const DocumentUploadRow: React.FC<Props> = ({ document, onChange }) => {
 
   const expired = document.expiresAt ? daysUntil(document.expiresAt) <= 0 : false;
   const expiringSoon = document.expiresAt ? daysUntil(document.expiresAt) <= 14 : false;
+  const hasRealPreview = Boolean(document.uri && !document.uri.startsWith("mock://"));
 
   return (
     <button
@@ -74,9 +72,9 @@ export const DocumentUploadRow: React.FC<Props> = ({ document, onChange }) => {
         >
           ⏳
         </div>
-      ) : document.uri ? (
+      ) : hasRealPreview ? (
         <img
-          src={document.uri}
+          src={document.uri!}
           alt={document.label}
           style={{ width: 36, height: 36, borderRadius: 10, objectFit: "cover" }}
         />

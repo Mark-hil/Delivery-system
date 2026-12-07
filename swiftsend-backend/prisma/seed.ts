@@ -24,6 +24,13 @@ async function main() {
       baseFee: 15.0,
       perKmRate: 3.5,
       serviceFee: 2.0,
+      riderCommissionPercent: 80.0,
+      minWithdrawalAmount: 20.0,
+      withdrawalFee: 1.0,
+      capDistanceKm: 50.0,
+      surgeEnabled: false,
+      surgeMultiplier: 1.5,
+      peakHours: "07:00-09:00,17:00-19:00",
       activeRegions: "Greater Accra, Kumasi, Takoradi",
       coverageRadiusKm: 25.0,
       pushEnabled: true,
@@ -35,6 +42,21 @@ async function main() {
       promoPercentLabel: "20% OFF",
     },
   });
+
+  // 1B. Seed Vehicle Tariffs
+  const defaultTariffs = [
+    { vehicleType: "bike" as const, baseFee: 15.0, includedKm: 3.0, perKmRate: 2.5, minFee: 15.0, maxFee: 60.0 },
+    { vehicleType: "car" as const, baseFee: 25.0, includedKm: 3.0, perKmRate: 3.5, minFee: 25.0, maxFee: 120.0 },
+    { vehicleType: "van" as const, baseFee: 40.0, includedKm: 3.0, perKmRate: 5.0, minFee: 40.0, maxFee: 200.0 },
+    { vehicleType: "truck" as const, baseFee: 80.0, includedKm: 5.0, perKmRate: 8.0, minFee: 80.0, maxFee: 300.0 },
+  ];
+  for (const t of defaultTariffs) {
+    await prisma.vehicleTariff.upsert({
+      where: { vehicleType: t.vehicleType },
+      update: {},
+      create: t,
+    });
+  }
 
   const saltRounds = 10;
   const defaultPassword = process.env.SEED_DEFAULT_PASSWORD || "Password1";
@@ -102,6 +124,12 @@ async function main() {
           isOnline: true,
           approvalStatus: "Approved",
           facePhotoUri: "mock://face-kwame.jpg",
+          walletBalance: 84.5,
+          payoutMethod: "mobile_money",
+          payoutProviderCode: "MTN",
+          payoutProviderName: "MTN Mobile Money",
+          payoutAccountNumber: "0204451198",
+          payoutAccountName: "Kwame Mensah",
           documents: {
             create: [
               {
@@ -223,7 +251,7 @@ async function main() {
 
   // 5. Seed Admin Account (Nana Adjei)
   await prisma.user.upsert({
-    where: { email: "admin@swiftsend.app" },
+    where: { email: " " },
     update: {},
     create: {
       email: "admin@swiftsend.app",

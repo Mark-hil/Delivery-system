@@ -10,7 +10,7 @@ export const SearchingRiderPage: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const { toast } = useUI();
-  const { draft, current, waitForMatch, loadingMatch, resetFlow } = useDelivery();
+  const { draft, current, waitForMatch, loadingMatch, cancelCurrentDelivery } = useDelivery();
 
   useEffect(() => {
     let cancelled = false;
@@ -95,8 +95,8 @@ export const SearchingRiderPage: React.FC = () => {
             label="Cancel request"
             variant="danger"
             loading={loadingMatch}
-            onClick={() => {
-              resetFlow();
+            onClick={async () => {
+              await cancelCurrentDelivery();
               navigate("/customer/home", { replace: true });
             }}
           />

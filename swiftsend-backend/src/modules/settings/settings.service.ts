@@ -6,6 +6,13 @@ export interface PlatformSettingsData {
   baseFee: number;
   perKmRate: number;
   serviceFee: number;
+  riderCommissionPercent: number;
+  minWithdrawalAmount: number;
+  withdrawalFee: number;
+  capDistanceKm: number;
+  surgeEnabled: boolean;
+  surgeMultiplier: number;
+  peakHours: string;
   activeRegions: string;
   coverageRadiusKm: number;
   pushEnabled: boolean;
@@ -33,7 +40,13 @@ export class SettingsService {
     try {
       const cached = await this.redis.client.get(SETTINGS_CACHE_KEY);
       if (cached) {
-        return JSON.parse(cached);
+        const parsed = JSON.parse(cached);
+        if (
+          typeof parsed.minWithdrawalAmount === "number" &&
+          typeof parsed.withdrawalFee === "number"
+        ) {
+          return parsed;
+        }
       }
     } catch (err) {
       this.logger.warn("Redis cache read failed, falling back to database", err);
@@ -54,6 +67,13 @@ export class SettingsService {
       baseFee: Number(dbSettings.baseFee),
       perKmRate: Number(dbSettings.perKmRate),
       serviceFee: Number(dbSettings.serviceFee),
+      riderCommissionPercent: Number(dbSettings.riderCommissionPercent),
+      minWithdrawalAmount: Number(dbSettings.minWithdrawalAmount ?? 20),
+      withdrawalFee: Number(dbSettings.withdrawalFee ?? 1),
+      capDistanceKm: Number(dbSettings.capDistanceKm),
+      surgeEnabled: dbSettings.surgeEnabled,
+      surgeMultiplier: Number(dbSettings.surgeMultiplier),
+      peakHours: dbSettings.peakHours,
       activeRegions: dbSettings.activeRegions,
       coverageRadiusKm: dbSettings.coverageRadiusKm,
       pushEnabled: dbSettings.pushEnabled,
@@ -82,6 +102,19 @@ export class SettingsService {
         ...(patch.baseFee !== undefined && { baseFee: patch.baseFee }),
         ...(patch.perKmRate !== undefined && { perKmRate: patch.perKmRate }),
         ...(patch.serviceFee !== undefined && { serviceFee: patch.serviceFee }),
+        ...(patch.riderCommissionPercent !== undefined && {
+          riderCommissionPercent: patch.riderCommissionPercent,
+        }),
+        ...(patch.minWithdrawalAmount !== undefined && {
+          minWithdrawalAmount: patch.minWithdrawalAmount,
+        }),
+        ...(patch.withdrawalFee !== undefined && {
+          withdrawalFee: patch.withdrawalFee,
+        }),
+        ...(patch.capDistanceKm !== undefined && { capDistanceKm: patch.capDistanceKm }),
+        ...(patch.surgeEnabled !== undefined && { surgeEnabled: patch.surgeEnabled }),
+        ...(patch.surgeMultiplier !== undefined && { surgeMultiplier: patch.surgeMultiplier }),
+        ...(patch.peakHours !== undefined && { peakHours: patch.peakHours }),
         ...(patch.activeRegions !== undefined && { activeRegions: patch.activeRegions }),
         ...(patch.coverageRadiusKm !== undefined && {
           coverageRadiusKm: patch.coverageRadiusKm,

@@ -16,6 +16,7 @@ export const PriceEstimatePage: React.FC = () => {
 
   const [paymentMethod, setPaymentMethod] = useState<"mobile_money" | "card">("mobile_money");
   const [submitting, setSubmitting] = useState(false);
+  const [showBreakdown, setShowBreakdown] = useState(false);
 
   useEffect(() => {
     fetchEstimate();
@@ -101,6 +102,110 @@ export const PriceEstimatePage: React.FC = () => {
                   </Card>
                 </div>
 
+                <div style={{ margin: "10px 22px 4px" }}>
+                  <Card>
+                    <button
+                      type="button"
+                      onClick={() => setShowBreakdown((v) => !v)}
+                      style={{
+                        width: "100%",
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        background: "none",
+                        border: "none",
+                        padding: 0,
+                        cursor: "pointer",
+                        textAlign: "left",
+                      }}
+                    >
+                      <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                        <span style={{ fontWeight: 700, fontSize: 13.5, color: "var(--ink)" }}>
+                          Total {formatCedis(estimate.totalFee)}
+                        </span>
+                        {estimate.surgeActive && (estimate.surgeFee ?? 0) > 0 && (
+                          <span
+                            style={{
+                              fontSize: 10.5,
+                              fontWeight: 700,
+                              color: "#9A6B00",
+                              background: "#FFF6DE",
+                              padding: "2px 6px",
+                              borderRadius: 999,
+                            }}
+                          >
+                            ⚡ {estimate.surgeMultiplier}×
+                          </span>
+                        )}
+                        {estimate.capped && (
+                          <span
+                            style={{
+                              fontSize: 10.5,
+                              fontWeight: 700,
+                              color: "var(--green-dark)",
+                              background: "var(--green-soft)",
+                              padding: "2px 6px",
+                              borderRadius: 999,
+                            }}
+                          >
+                            Max cap
+                          </span>
+                        )}
+                      </div>
+                      <span style={{ fontSize: 12, fontWeight: 600, color: "var(--green-dark)" }}>
+                        Fare breakdown {showBreakdown ? "▴" : "▾"}
+                      </span>
+                    </button>
+
+                    {showBreakdown && (
+                      <div style={{ marginTop: 10, paddingTop: 8, borderTop: "1px dashed var(--line)" }}>
+                        <Row
+                          label={
+                            estimate.includedKm != null
+                              ? `Base fee (incl. first ${estimate.includedKm} km)`
+                              : "Base fee"
+                          }
+                          value={formatCedis(estimate.baseFee)}
+                        />
+                        <Row
+                          label={
+                            estimate.billableKm != null
+                              ? estimate.billableKm > 0
+                                ? `Distance (${estimate.billableKm} km extra)`
+                                : "Distance (within base radius)"
+                              : "Distance fee"
+                          }
+                          value={formatCedis(estimate.distanceFee)}
+                        />
+                        {estimate.surgeActive && (estimate.surgeFee ?? 0) > 0 && (
+                          <Row
+                            label={`⚡ Peak-hour surge (${estimate.surgeMultiplier}×)`}
+                            value={formatCedis(estimate.surgeFee!)}
+                          />
+                        )}
+                        {estimate.capped && (
+                          <div
+                            style={{
+                              fontSize: 11.5,
+                              color: "var(--green-dark)",
+                              background: "var(--green-soft)",
+                              padding: "4px 8px",
+                              borderRadius: 8,
+                              margin: "4px 0",
+                              fontWeight: 600,
+                            }}
+                          >
+                            ✓ Intra-city max fare cap applied
+                          </div>
+                        )}
+                        <Row label="Service fee" value={formatCedis(estimate.serviceFee)} />
+                        <div style={{ borderTop: "1px dashed var(--line)", margin: "6px 0" }} />
+                        <Row label="Total" value={formatCedis(estimate.totalFee)} bold />
+                      </div>
+                    )}
+                  </Card>
+                </div>
+
                 <SectionTitle title="Payment method" />
                 <div style={{ margin: "0 22px", display: "flex", flexDirection: "column", gap: 8 }}>
                   <button
@@ -153,3 +258,19 @@ export const PriceEstimatePage: React.FC = () => {
     </div>
   );
 };
+
+const Row: React.FC<{ label: string; value: string; bold?: boolean }> = ({ label, value, bold }) => (
+  <div
+    style={{
+      display: "flex",
+      justifyContent: "space-between",
+      padding: "5px 0",
+      fontSize: bold ? 14.5 : 12.5,
+      fontWeight: bold ? 700 : 500,
+      color: bold ? "var(--ink)" : "var(--ink-soft)",
+    }}
+  >
+    <span>{label}</span>
+    <span>{value}</span>
+  </div>
+);

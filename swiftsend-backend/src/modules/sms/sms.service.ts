@@ -283,4 +283,33 @@ export class SmsService {
     const results = await this.sendSms(riderPhone, message);
     return results[0]?.success ?? false;
   }
+
+  /**
+   * Sends rider withdrawal payout confirmation via Arkesel SMS
+   */
+  async sendRiderPayoutAlert(
+    riderPhone: string,
+    netAmount: number,
+    providerName: string,
+    accountNumber: string,
+    reference: string,
+  ): Promise<boolean> {
+    const message = `SwiftSend Payout: GHS ${netAmount.toFixed(2)} has been sent to your ${providerName} account (${accountNumber}). Ref: ${reference}.`;
+    const results = await this.sendSms(riderPhone, message);
+    return results[0]?.success ?? false;
+  }
+
+  /**
+   * Sends rider withdrawal rejection / refund alert
+   */
+  async sendRiderPayoutRejectedAlert(
+    riderPhone: string,
+    refundedAmount: number,
+    reason?: string,
+  ): Promise<boolean> {
+    const reasonSuffix = reason ? ` Reason: ${reason}.` : "";
+    const message = `SwiftSend Payout Update: Your withdrawal of GHS ${refundedAmount.toFixed(2)} could not be completed and has been refunded in full to your SwiftSend balance.${reasonSuffix}`;
+    const results = await this.sendSms(riderPhone, message);
+    return results[0]?.success ?? false;
+  }
 }

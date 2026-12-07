@@ -11,6 +11,7 @@ import { PrismaService } from "../../database/prisma.service.js";
 import { RedisService } from "../../database/redis.service.js";
 import { SettingsService } from "../settings/settings.service.js";
 import { DispatchGateway } from "../dispatch/dispatch.gateway.js";
+import { PricingService, computeFareBreakdown } from "../pricing/pricing.service.js";
 import { EstimateDeliveryDto } from "./dto/estimate-delivery.dto.js";
 import { CreateDeliveryDto } from "./dto/create-delivery.dto.js";
 import { RateDeliveryDto } from "./dto/rate-delivery.dto.js";
@@ -94,6 +95,7 @@ export class DeliveriesService {
     private readonly dispatchGateway: DispatchGateway,
     private readonly smsService: SmsService,
     @Optional() private readonly configService?: ConfigService,
+    @Optional() private readonly pricingService?: PricingService,
   ) {}
 
   // ---------------------------------------------------------
@@ -162,7 +164,7 @@ export class DeliveriesService {
       dto.dropoffLng != null
     ) {
       try {
-        const osrmUrl = `https://router.project-osrm.org/route/v1/driving/${dto.pickupLng},${dto.pickupLat};${dto.dropoffLng},${dto.dropoffLng}?overview=false`;
+        const osrmUrl = `https://router.project-osrm.org/route/v1/driving/${dto.pickupLng},${dto.pickupLat};${dto.dropoffLng},${dto.dropoffLat}?overview=false`;
         const res = await fetch(osrmUrl, { signal: AbortSignal.timeout(2200) });
         if (res.ok) {
           const data = (await res.json()) as {
@@ -203,26 +205,48 @@ export class DeliveriesService {
       etaMinutes = Math.max(8, Math.round(distanceKm * 2.8));
     }
 
-    const vehicleMultipliers: Record<string, number> = {
-      bike: 1.0,
-      car: 1.35,
-      van: 1.8,
-      truck: 2.5,
-    };
-    const mult = vehicleMultipliers[dto.vehicleType] || 1.0;
-
-    const baseFee = settings.baseFee;
-    const distanceFee = Math.round(distanceKm * settings.perKmRate * 10) / 10;
-    const serviceFee = settings.serviceFee;
-    const totalFee = Math.round(((baseFee + distanceFee) * mult + serviceFee) * 10) / 10;
+    const fare = this.pricingService
+      ? await this.pricingService.calculateFare({
+          distanceKm,
+          vehicleType: dto.vehicleType as any,
+        })
+      : computeFareBreakdown({
+          distanceKm,
+          tariff: {
+            vehicleType: (dto.vehicleType as any) || "bike",
+            baseFee: settings.baseFee ?? 15,
+            includedKm: 3,
+            perKmRate: settings.perKmRate ?? 2.5,
+            minFee: settings.baseFee ?? 15,
+            maxFee: 60,
+          },
+          settings: {
+            serviceFee: settings.serviceFee ?? 2,
+            riderCommissionPercent: settings.riderCommissionPercent ?? 80,
+            capDistanceKm: settings.capDistanceKm ?? 50,
+            surgeEnabled: settings.surgeEnabled ?? false,
+            surgeMultiplier: settings.surgeMultiplier ?? 1.5,
+            peakHours: settings.peakHours ?? "07:00-09:00,17:00-19:00",
+          },
+        });
 
     return {
       distanceKm,
       etaMinutes,
-      baseFee,
-      distanceFee,
-      serviceFee,
-      totalFee,
+      includedKm: fare.includedKm,
+      billableKm: fare.billableKm,
+      baseFee: fare.baseFee,
+      distanceFee: fare.distanceFee,
+      surgeMultiplier: fare.surgeMultiplier,
+      surgeFee: fare.surgeFee,
+      surgeActive: fare.surgeActive,
+      deliveryFee: fare.deliveryFee,
+      serviceFee: fare.serviceFee,
+      totalFee: fare.totalFee,
+      riderPayout: fare.riderPayout,
+      platformFee: fare.platformFee,
+      capped: fare.capped,
+      minApplied: fare.minApplied,
     };
   }
 
@@ -254,6 +278,9 @@ export class DeliveriesService {
     const baseFee = calculatedEstimate.baseFee;
     const distanceFee = calculatedEstimate.distanceFee;
     const serviceFee = calculatedEstimate.serviceFee;
+    const surgeMultiplier = calculatedEstimate.surgeMultiplier ?? 1.0;
+    const riderPayout = calculatedEstimate.riderPayout;
+    const platformFee = calculatedEstimate.platformFee;
     const distanceKm = calculatedEstimate.distanceKm;
     const etaMinutes = calculatedEstimate.etaMinutes;
 
@@ -287,16 +314,25 @@ export class DeliveriesService {
     const deliveryOtp = randomInt(1000, 10000).toString();
     const trackingNumber = `SW-${randomInt(100000, 1000000)}`;
 
+    const resolvedPickup =
+      dto.pickupLat != null && dto.pickupLng != null
+        ? { lat: dto.pickupLat, lng: dto.pickupLng }
+        : matchGhanaCoordsSync(dto.pickupAddress) ?? { lat: 5.6037, lng: -0.187 };
+    const resolvedDropoff =
+      dto.dropoffLat != null && dto.dropoffLng != null
+        ? { lat: dto.dropoffLat, lng: dto.dropoffLng }
+        : matchGhanaCoordsSync(dto.dropoffAddress) ?? { lat: 5.556, lng: -0.183 };
+
     const delivery = await this.prisma.delivery.create({
       data: {
         trackingNumber,
         customerId: customer.id,
         pickupAddress: dto.pickupAddress,
-        pickupLatitude: dto.pickupLat ?? 5.6037,
-        pickupLongitude: dto.pickupLng ?? -0.187,
+        pickupLatitude: resolvedPickup.lat,
+        pickupLongitude: resolvedPickup.lng,
         dropoffAddress: dto.dropoffAddress,
-        dropoffLatitude: dto.dropoffLat ?? 5.556,
-        dropoffLongitude: dto.dropoffLng ?? -0.183,
+        dropoffLatitude: resolvedDropoff.lat,
+        dropoffLongitude: resolvedDropoff.lng,
         packageType: dto.packageType,
         packageDescription: dto.packageDescription,
         weight: dto.weight,
@@ -309,6 +345,9 @@ export class DeliveriesService {
         distanceFee,
         serviceFee,
         totalFee,
+        surgeMultiplier,
+        riderPayout,
+        platformFee,
         status: "searching",
         deliveryOtp,
       },
@@ -324,17 +363,31 @@ export class DeliveriesService {
     const formattedForCustomer = this.formatDelivery(delivery, "customer");
     const formattedForRider = this.formatDelivery(delivery, "rider");
 
-    // Broadcast new job to nearby online riders via Redis Geo and WebSocket (without deliveryOtp)
+    // Broadcast new job to nearby online, approved riders with matching vehicleType
     try {
+      const settings = await this.settingsService.getSettings();
+      const radiusKm = settings.coverageRadiusKm ?? 25;
       const nearby = await this.redis.findNearbyRiders(
         delivery.pickupLatitude,
         delivery.pickupLongitude,
-        25
+        radiusKm
       );
-      this.dispatchGateway.broadcastNewJob(
-        formattedForRider,
-        nearby.map((r) => r.riderId)
-      );
+      const nearbyIds = nearby.map((r) => r.riderId);
+      const eligibleRiderIds =
+        nearbyIds.length && this.prisma.riderProfile?.findMany
+          ? (
+              await this.prisma.riderProfile.findMany({
+                where: {
+                  id: { in: nearbyIds },
+                  isOnline: true,
+                  approvalStatus: "Approved",
+                  vehicleType: dto.vehicleType,
+                },
+                select: { id: true },
+              })
+            ).map((r) => r.id)
+          : nearbyIds;
+      this.dispatchGateway.broadcastNewJob(formattedForRider, eligibleRiderIds);
     } catch (err) {
       // Non-fatal if broadcast fails
     }
@@ -394,7 +447,84 @@ export class DeliveriesService {
       }
     }
 
-    return this.formatDelivery(delivery, user.role);
+    let liveRiderCoords: { lat: number; lng: number } | null = null;
+    if (delivery.riderId) {
+      try {
+        const rawPos = await this.redis?.client?.get?.(`rider:pos:${delivery.riderId}`);
+        if (rawPos) {
+          const parsed = JSON.parse(rawPos) as { lat?: number; lng?: number };
+          if (typeof parsed.lat === "number" && typeof parsed.lng === "number") {
+            liveRiderCoords = { lat: parsed.lat, lng: parsed.lng };
+          }
+        }
+      } catch {
+        // Fall back to DB rider coordinates
+      }
+    }
+
+    return this.formatDelivery(delivery, user.role, liveRiderCoords);
+  }
+
+  // ---------------------------------------------------------
+  // 3B. NEARBY ONLINE RIDERS (Real Map Markers — No Fake Offsets)
+  // ---------------------------------------------------------
+  async getNearbyOnlineRiders(lat: number, lng: number) {
+    const settings = await this.settingsService.getSettings();
+    const maxRadiusKm = settings.coverageRadiusKm ?? 25;
+
+    const onlineRiders = await this.prisma.riderProfile.findMany({
+      where: {
+        isOnline: true,
+        approvalStatus: "Approved",
+      },
+      select: {
+        id: true,
+        vehicleType: true,
+        lastLatitude: true,
+        lastLongitude: true,
+      },
+      take: 30,
+    });
+
+    const markers: Array<{
+      id: string;
+      vehicleType: string;
+      lat: number;
+      lng: number;
+      distanceKm: number;
+    }> = [];
+
+    for (const r of onlineRiders) {
+      let rLat = r.lastLatitude;
+      let rLng = r.lastLongitude;
+      try {
+        const rawPos = await this.redis?.client?.get?.(`rider:pos:${r.id}`);
+        if (rawPos) {
+          const parsed = JSON.parse(rawPos) as { lat?: number; lng?: number };
+          if (typeof parsed.lat === "number" && typeof parsed.lng === "number") {
+            rLat = parsed.lat;
+            rLng = parsed.lng;
+          }
+        }
+      } catch {
+        // Use DB fallback
+      }
+
+      if (typeof rLat !== "number" || typeof rLng !== "number") continue;
+
+      const distKm = Math.round(haversineDistanceKm(lat, lng, rLat, rLng) * 10) / 10;
+      if (distKm <= maxRadiusKm) {
+        markers.push({
+          id: r.id,
+          vehicleType: r.vehicleType,
+          lat: rLat,
+          lng: rLng,
+          distanceKm: distKm,
+        });
+      }
+    }
+
+    return markers.sort((a, b) => a.distanceKm - b.distanceKm);
   }
 
   // ---------------------------------------------------------
@@ -523,6 +653,55 @@ export class DeliveriesService {
   }
 
   // ---------------------------------------------------------
+  // 5C. CANCEL DELIVERY (Customer cancellation before pickup)
+  // ---------------------------------------------------------
+  async cancelByCustomer(id: string, user: CurrentUserPayload) {
+    const delivery = await this.prisma.delivery.findUnique({
+      where: { id },
+      include: {
+        customer: true,
+        rider: { include: { user: true } },
+      },
+    });
+
+    if (!delivery) {
+      throw new NotFoundException("Delivery not found");
+    }
+
+    const customer = await this.prisma.customerProfile.findUnique({
+      where: { userId: user.userId },
+    });
+
+    if (!customer || delivery.customerId !== customer.id) {
+      throw new ForbiddenException("You can only cancel your own deliveries");
+    }
+
+    if (delivery.status === "cancelled") {
+      return this.formatDelivery(delivery, user.role);
+    }
+
+    if (["pickedUp", "inTransit", "delivered"].includes(delivery.status)) {
+      throw new BadRequestException("Cannot cancel a delivery after the package has been picked up");
+    }
+
+    const updated = await this.prisma.delivery.update({
+      where: { id },
+      data: {
+        status: "cancelled",
+        cancelledAt: new Date(),
+      },
+      include: {
+        customer: true,
+        rider: { include: { user: true } },
+      },
+    });
+
+    this.dispatchGateway.broadcastStatusChange(id, "cancelled", {});
+
+    return this.formatDelivery(updated, user.role);
+  }
+
+  // ---------------------------------------------------------
   // 6. RATE RIDER (Secured with Ownership & Status Checks)
   // ---------------------------------------------------------
   async rateDelivery(id: string, dto: RateDeliveryDto, user: CurrentUserPayload) {
@@ -599,12 +778,27 @@ export class DeliveriesService {
   // ---------------------------------------------------------
   // FORMATTERS
   // ---------------------------------------------------------
-  private formatDelivery(delivery: any, userRole?: string) {
+  private formatDelivery(
+    delivery: any,
+    userRole?: string,
+    liveRiderCoords?: { lat: number; lng: number } | null
+  ) {
+    const riderLat =
+      liveRiderCoords?.lat ??
+      (typeof delivery.rider?.lastLatitude === "number" ? delivery.rider.lastLatitude : undefined);
+    const riderLng =
+      liveRiderCoords?.lng ??
+      (typeof delivery.rider?.lastLongitude === "number" ? delivery.rider.lastLongitude : undefined);
+
     return {
       id: delivery.id,
       trackingNumber: delivery.trackingNumber,
       pickupAddress: delivery.pickupAddress,
       dropoffAddress: delivery.dropoffAddress,
+      pickupLat: typeof delivery.pickupLatitude === "number" ? delivery.pickupLatitude : undefined,
+      pickupLng: typeof delivery.pickupLongitude === "number" ? delivery.pickupLongitude : undefined,
+      dropoffLat: typeof delivery.dropoffLatitude === "number" ? delivery.dropoffLatitude : undefined,
+      dropoffLng: typeof delivery.dropoffLongitude === "number" ? delivery.dropoffLongitude : undefined,
       packageType: delivery.packageType,
       packageDescription: delivery.packageDescription,
       weight: delivery.weight,
@@ -620,6 +814,13 @@ export class DeliveriesService {
       status: delivery.status,
       riderId: delivery.riderId || undefined,
       riderName: delivery.rider?.user?.fullName || undefined,
+      riderPhone: delivery.rider?.user?.phone || undefined,
+      riderPlate: delivery.rider?.plateNumber || undefined,
+      riderVehicle: delivery.rider?.vehicleType || undefined,
+      riderRating:
+        delivery.rider?.rating != null ? Number(delivery.rider.rating) : undefined,
+      riderLat,
+      riderLng,
       createdAt: delivery.createdAt.toISOString(),
       // Security: Only expose the deliveryOtp to the customer or admin; never to riders
       deliveryOtp:

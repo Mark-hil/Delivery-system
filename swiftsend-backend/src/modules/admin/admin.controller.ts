@@ -25,6 +25,7 @@ import { UpdateRiderApprovalDto } from "./dto/update-rider-approval.dto.js";
 import { UpdateDeliveryDto } from "./dto/update-delivery.dto.js";
 import { UpdatePaymentDto } from "./dto/update-payment.dto.js";
 import { InviteTeamDto } from "./dto/invite-team.dto.js";
+import { RejectWithdrawalDto } from "./dto/reject-withdrawal.dto.js";
 
 @ApiTags("Admin Portal & Operations")
 @Controller("admin")
@@ -207,6 +208,31 @@ export class AdminController {
     @Body() dto: UpdatePaymentDto
   ) {
     return this.adminService.updatePayment(id, dto);
+  }
+
+  @Post("withdrawals/:id/approve")
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: "Approve rider withdrawal and disburse via Paystack Transfers API",
+  })
+  async approveWithdrawal(
+    @Param("id") id: string,
+    @CurrentUser() admin: CurrentUserPayload
+  ) {
+    return this.adminService.approveRiderWithdrawal(id, admin.userId);
+  }
+
+  @Post("withdrawals/:id/reject")
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: "Reject rider withdrawal and atomically refund full amount to rider balance",
+  })
+  async rejectWithdrawal(
+    @Param("id") id: string,
+    @Body() dto: RejectWithdrawalDto,
+    @CurrentUser() admin: CurrentUserPayload
+  ) {
+    return this.adminService.rejectRiderWithdrawal(id, admin.userId, dto.reason);
   }
 
   // ---------------------------------------------------------

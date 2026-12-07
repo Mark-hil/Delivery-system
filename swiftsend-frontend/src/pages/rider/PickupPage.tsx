@@ -1,28 +1,41 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { MapBlock } from "@/components/MapBlock";
+import { InAppNavigationModal } from "@/components/InAppNavigationModal";
 import { SectionTitle } from "@/components/Primitives";
 import { Button } from "@/components/Button";
 import { useRiderJob } from "@/context/RiderJobContext";
+import { useUI } from "@/context/UIContext";
 
 export const PickupPage: React.FC = () => {
   const navigate = useNavigate();
-  const { activeJob, markPickedUp } = useRiderJob();
+  const { activeJob, markPickedUp, riderLocation } = useRiderJob();
+  const { toast } = useUI();
   const [arrived, setArrived] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [navOpen, setNavOpen] = useState(false);
+
+  useEffect(() => {
+    if (activeJob?.status === "pickedUp" || activeJob?.status === "inTransit") {
+      navigate("/rider/delivery", { replace: true });
+    }
+  }, [activeJob?.status, navigate]);
 
   const confirmPickedUp = async () => {
     setLoading(true);
     try {
       await markPickedUp();
       navigate("/rider/delivery", { replace: true });
+    } catch (err: any) {
+      toast(err?.message ?? "Could not confirm pickup.");
     } finally {
       setLoading(false);
     }
   };
 
-  const pickupAddr = activeJob?.pickupAddress ?? "12 Oxford Street, Osu";
-  const dropoffAddr = activeJob?.dropoffAddress ?? "Plot 9 Boundary Road, East Legon";
+  const pickupAddr = activeJob?.pickupAddress ?? "";
+  const dropoffAddr = activeJob?.dropoffAddress ?? "";
+  const liveCoords = riderLocation ? { lat: riderLocation.lat, lng: riderLocation.lng } : undefined;
 
   return (
     <div className="page">
@@ -34,9 +47,9 @@ export const PickupPage: React.FC = () => {
             routeColor="#4285F4"
             pickupAddress={pickupAddr}
             dropoffAddress={dropoffAddr}
+            riderCoords={liveCoords}
             navigationMode="to_pickup"
-            animateRider={!arrived}
-            badge={arrived ? "✅ Arrived at Pickup" : "🧭 Blue route to Customer Pickup"}
+            badge={arrived ? "✅ Arrived at Pickup" : "🧭 Live route to Customer Pickup"}
           />
         </div>
 
@@ -54,23 +67,20 @@ export const PickupPage: React.FC = () => {
 
           <div className="btn-row" style={{ marginBottom: 14 }}>
             <a
-              href="tel:+233267749931"
+              href={activeJob?.customerPhone ? `tel:${activeJob.customerPhone}` : undefined}
               className="btn"
               style={{ background: "var(--green-soft)", color: "var(--green-dark)" }}
             >
               📞 Call customer
             </a>
-            <a
-              href={`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(
-                `${pickupAddr}, Ghana`
-              )}&travelmode=driving`}
-              target="_blank"
-              rel="noreferrer"
+            <button
+              type="button"
+              onClick={() => setNavOpen(true)}
               className="btn"
               style={{ background: "#EFF6FF", color: "#185ABC" }}
             >
-              🧭 Google Maps
-            </a>
+              🧭 Navigate in app
+            </button>
           </div>
 
           <div className="btn-block-group">
@@ -88,6 +98,15 @@ export const PickupPage: React.FC = () => {
           </div>
         </div>
       </div>
+
+      <InAppNavigationModal
+        visible={navOpen}
+        onClose={() => setNavOpen(false)}
+        navigationMode="to_pickup"
+        pickupAddress={pickupAddr}
+        dropoffAddress={dropoffAddr}
+        riderCoords={liveCoords}
+      />
     </div>
   );
 };
