@@ -32,8 +32,20 @@ export const RiderLayout: React.FC = () => {
     <div className="page app-workspace">
       <header className="top-shell-nav">
         <div className="app-header">
-          <img className="mark" src="/logo-mark.png" alt="SwiftSend" />
-          <span className="name">SwiftSend</span>
+          <div className="app-header-brand">
+            <img className="mark" src="/logo-mark.png" alt="SwiftSend" />
+            <span className="name">SwiftSend</span>
+          </div>
+          <span
+            className="mobile-header-pill"
+            style={{
+              background: isOnline ? "var(--green-soft)" : "var(--bg)",
+              color: isOnline ? "var(--green-dark)" : "var(--ink-soft)",
+              border: "1px solid var(--line)",
+            }}
+          >
+            {isOnline ? "● Online" : "○ Offline"}
+          </span>
         </div>
 
         <nav className="bottom-nav">

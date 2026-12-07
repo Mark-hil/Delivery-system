@@ -49,9 +49,9 @@ export const RiderProfilePage: React.FC = () => {
         </div>
       </div>
 
-      <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+      <div className="rider-profile-section" style={{ display: "flex", flexDirection: "column", gap: 16 }}>
         <div>
-          <p style={{ margin: "6px 22px 8px", fontWeight: 600, fontSize: 13 }}>Vehicle</p>
+          <p className="section-label" style={{ margin: "6px 22px 8px", fontWeight: 600, fontSize: 13 }}>Vehicle</p>
           <div className="card" style={{ margin: "0 22px" }}>
             <div className="kv-row">
               <span className="k">Type</span>
@@ -65,7 +65,7 @@ export const RiderProfilePage: React.FC = () => {
         </div>
 
         <div>
-          <p style={{ margin: "6px 22px 8px", fontWeight: 600, fontSize: 13 }}>Documents</p>
+          <p className="section-label" style={{ margin: "6px 22px 8px", fontWeight: 600, fontSize: 13 }}>Documents</p>
           <div className="card" style={{ margin: "0 22px" }}>
             {rider?.documents.map((d) => {
               const expired = d.expiresAt ? daysUntil(d.expiresAt) <= 0 : false;

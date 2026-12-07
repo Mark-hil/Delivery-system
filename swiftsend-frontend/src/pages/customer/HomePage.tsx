@@ -35,6 +35,7 @@ export const HomePage: React.FC = () => {
           </div>
 
           <button
+            className="home-search-pill"
             onClick={() => navigate("/customer/request")}
             style={{
               display: "flex",
@@ -55,10 +56,11 @@ export const HomePage: React.FC = () => {
             </span>
           </button>
 
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 10, padding: "0 22px" }}>
+          <div className="quick-actions-grid" style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 10, padding: "0 22px" }}>
             {quickActions.map((q) => (
               <button
                 key={q.label}
+                className="quick-action-btn"
                 onClick={() => navigate("/customer/request")}
                 style={{ background: "var(--white)", border: "1px solid var(--line)", borderRadius: 16, padding: "14px 8px", textAlign: "center" }}
               >
@@ -71,6 +73,7 @@ export const HomePage: React.FC = () => {
           </div>
 
           <div
+            className="home-promo-card"
             style={{
               margin: "16px 22px 0",
               borderRadius: 18,

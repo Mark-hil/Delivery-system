@@ -15,7 +15,7 @@ export const SplashPage: React.FC = () => {
 
   return (
     <div
-      className="page"
+      className="page auth-splash-page"
       style={{
         alignItems: "center",
         justifyContent: "center",

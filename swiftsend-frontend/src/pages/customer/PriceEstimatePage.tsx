@@ -86,17 +86,17 @@ export const PriceEstimatePage: React.FC = () => {
               </div>
             ) : (
               <>
-                <div style={{ display: "flex", gap: 10, padding: "0 22px", marginBottom: 4 }}>
+                <div className="estimate-stats-row" style={{ display: "flex", gap: 10, padding: "0 22px", marginBottom: 4 }}>
                   <Card style={{ flex: 1, textAlign: "center" }}>
-                    <div style={{ fontFamily: "var(--font-display)", fontSize: 16 }}>{estimate.distanceKm} km</div>
+                    <div className="estimate-stat-val" style={{ fontFamily: "var(--font-display)", fontSize: 16 }}>{estimate.distanceKm} km</div>
                     <div className="muted" style={{ fontSize: 10.5, marginTop: 2 }}>Distance</div>
                   </Card>
                   <Card style={{ flex: 1, textAlign: "center" }}>
-                    <div style={{ fontFamily: "var(--font-display)", fontSize: 16 }}>{estimate.etaMinutes} min</div>
+                    <div className="estimate-stat-val" style={{ fontFamily: "var(--font-display)", fontSize: 16 }}>{estimate.etaMinutes} min</div>
                     <div className="muted" style={{ fontSize: 10.5, marginTop: 2 }}>Est. time</div>
                   </Card>
                   <Card style={{ flex: 1, textAlign: "center" }}>
-                    <div style={{ fontFamily: "var(--font-display)", fontSize: 16 }}>{formatCedis(estimate.totalFee)}</div>
+                    <div className="estimate-stat-val" style={{ fontFamily: "var(--font-display)", fontSize: 16 }}>{formatCedis(estimate.totalFee)}</div>
                     <div className="muted" style={{ fontSize: 10.5, marginTop: 2 }}>Est. cost</div>
                   </Card>
                 </div>

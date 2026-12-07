@@ -192,17 +192,19 @@ export const WalletPage: React.FC = () => {
           onClick={() => setIsTopupOpen(false)}
         >
           <div
+            className="wallet-modal-sheet"
             style={{
               background: "var(--bg, #FFFFFF)",
               width: "100%",
               maxWidth: 480,
               borderTopLeftRadius: 24,
               borderTopRightRadius: 24,
-              padding: "24px 22px 34px",
+              padding: "14px 22px 34px",
               boxShadow: "0 -8px 32px rgba(0,0,0,0.18)",
             }}
             onClick={(e) => e.stopPropagation()}
           >
+            <div style={{ width: 40, height: 4, borderRadius: 999, background: "#d5dce2", margin: "0 auto 14px" }} />
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
               <h3 style={{ fontSize: 18, fontWeight: 700, margin: 0 }}>Top Up Wallet</h3>
               <button

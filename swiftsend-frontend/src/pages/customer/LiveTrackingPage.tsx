@@ -90,6 +90,7 @@ export const LiveTrackingPage: React.FC = () => {
 
           {/* Top status card with stage switcher */}
           <div
+            className="tracking-overlay-card"
             style={{
               position: "absolute",
               top: 14,
@@ -97,7 +98,8 @@ export const LiveTrackingPage: React.FC = () => {
               right: 18,
               maxWidth: 420,
               zIndex: 20,
-              background: "white",
+              background: "rgba(255, 255, 255, 0.96)",
+              backdropFilter: "blur(10px)",
               borderRadius: 16,
               padding: "12px 14px",
               boxShadow: "0 8px 24px rgba(15, 23, 42, 0.14)",

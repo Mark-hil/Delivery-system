@@ -773,7 +773,7 @@ export const MapBlock: React.FC<Props> = ({
 
   return (
     <div
-      className={`map-block ${flat ? "flat" : ""}`}
+      className={`map-block ${flat ? "flat" : ""} ${isFullscreen ? "is-fullscreen" : ""}`}
       style={{
         position: isFullscreen ? "fixed" : "relative",
         overflow: "hidden",

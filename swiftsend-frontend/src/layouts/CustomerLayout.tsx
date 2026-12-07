@@ -31,8 +31,16 @@ export const CustomerLayout: React.FC = () => {
     <div className="page app-workspace">
       <header className="top-shell-nav">
         <div className="app-header">
-          <img className="mark" src="/logo-mark.png" alt="SwiftSend" />
-          <span className="name">SwiftSend</span>
+          <div className="app-header-brand">
+            <img className="mark" src="/logo-mark.png" alt="SwiftSend" />
+            <span className="name">SwiftSend</span>
+          </div>
+          <span
+            className="mobile-header-pill"
+            style={{ background: "var(--green-soft)", color: "var(--green-dark)" }}
+          >
+            {customer?.avatarInitials ?? "CU"} · Customer
+          </span>
         </div>
 
         <nav className="bottom-nav">
