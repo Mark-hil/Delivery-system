@@ -41,9 +41,13 @@ async function bootstrap() {
     },
   });
 
-  // Cross-Origin Resource Sharing
+  // Cross-Origin Resource Sharing (supports single origin or comma-separated list in FRONTEND_URL)
+  const rawOrigins = (process.env.FRONTEND_URL || "")
+    .split(",")
+    .map((o) => o.trim())
+    .filter(Boolean);
   app.enableCors({
-    origin: process.env.FRONTEND_URL,
+    origin: rawOrigins.length > 1 ? rawOrigins : rawOrigins[0] || true,
     credentials: true,
     methods: "GET,HEAD,PUT,PATCH,POST,DELETE,OPTIONS",
   });
@@ -88,11 +92,13 @@ async function bootstrap() {
     });
   }
 
-  const port = Number(process.env.PORT);
-  const backendUrl = process.env.BACKEND_URL;
+  const port = Number(process.env.PORT || 4000);
+  const backendUrl = process.env.BACKEND_URL || `http://localhost:${port}`;
   await app.listen(port);
   console.log(`🚀 SwiftSend Backend running at ${backendUrl}/api`);
-  console.log(`📚 Interactive Swagger API Docs: ${backendUrl}/api/docs`);
+  if (!isProd) {
+    console.log(`📚 Interactive Swagger API Docs: ${backendUrl}/api/docs`);
+  }
 }
 
 await bootstrap();

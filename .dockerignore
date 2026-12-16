@@ -1,0 +1,15 @@
+.git
+*.log
+swiftsend-backend/node_modules
+swiftsend-backend/dist
+swiftsend-backend/uploads
+swiftsend-backend/coverage
+swiftsend-backend/.env
+swiftsend-backend/.env.*
+!swiftsend-backend/.env.example
+swiftsend-backend/.agents
+swiftsend-backend/.claude
+swiftsend-backend/.windsurf
+swiftsend-frontend/node_modules
+swiftsend-frontend/dist
+

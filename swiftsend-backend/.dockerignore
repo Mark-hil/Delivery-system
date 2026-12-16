@@ -1,0 +1,14 @@
+node_modules
+dist
+uploads
+coverage
+.env
+.env.*
+!.env.example
+*.log
+.git
+.agents
+.claude
+.windsurf
+skills-lock.json
+
