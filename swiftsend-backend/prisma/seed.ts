@@ -2,8 +2,11 @@ import "dotenv/config";
 import { PrismaClient } from "@prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
 import * as bcrypt from "bcrypt";
+import { buildPgPoolConfig } from "../src/database/prisma.service.js";
 
-const adapter = new PrismaPg({ connectionString: process.env.DATABASE_URL });
+const adapter = new PrismaPg(
+  buildPgPoolConfig(process.env.DIRECT_URL || process.env.DATABASE_URL)
+);
 const prisma = new PrismaClient({ adapter });
 
 function futureDate(daysFromNow: number): Date {

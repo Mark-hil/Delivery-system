@@ -160,3 +160,31 @@ node test-remediation.mjs   # Auth, BOLA/IDOR, OTP redaction, pricing & wallet i
 node test-admin-e2e.mjs     # Admin RBAC, KYC verification, delivery & payment overrides
 node test-websocket.mjs     # Real-time Socket.IO dispatch & GPS streaming
 ```
+
+---
+
+## 5. Production Deployment with Neon PostgreSQL
+
+SwiftSend uses **Prisma 7 + `@prisma/adapter-pg`**, which supports **Neon** out of the box when configured with both Neon's pooled and direct endpoints:
+
+1. **Create a Neon Project** at https://console.neon.tech and open **Connection Details**.
+2. **Configure Production Environment Variables** on your host (Render, Railway, Fly.io, AWS, etc.):
+   - `DATABASE_URL` → Neon **Pooled** connection string (`-pooler` in hostname, used by the NestJS runtime):
+     `postgresql://neondb_owner:<password>@ep-xxxxx-pooler.<region>.aws.neon.tech/neondb?sslmode=verify-full&channel_binding=require`
+   - `DIRECT_URL` → Neon **Direct (Unpooled)** connection string (used by Prisma CLI migrations in `prisma7.config.ts`):
+     `postgresql://neondb_owner:<password>@ep-xxxxx.<region>.aws.neon.tech/neondb?sslmode=verify-full&channel_binding=require`
+   - **Redis (Optional for initial single-instance test, recommended for production):**
+     - **Option A (Quick Frontend Testing — No Redis needed):** Leave `REDIS_URL` and `REDIS_HOST` unset (or set `REDIS_ENABLED=false`). `RedisService` automatically uses an in-memory store for OTPs, rate counters, settings cache, and rider geolocation on a single backend instance.
+     - **Option B (Production Multi-Instance / Persistent Cache):** Set `REDIS_URL="rediss://default:<password>@<host>:6379"` (e.g. Upstash Redis free tier or Render Key Value).
+   - `NODE_ENV=production`
+   - `PAYSTACK_MOCK=false` (and live `PAYSTACK_SECRET_KEY` / `PAYSTACK_PUBLIC_KEY` / `PAYSTACK_WEBHOOK_SECRET`)
+3. **Deploy Migrations & Seed Initial Data**:
+   ```bash
+   cd swiftsend-backend
+   npm run prisma:generate
+   npm run prisma:migrate:deploy
+   npm run prisma:seed
+   npm run build
+   npm run start:prod
+   ```
+4. **Verify Live Connectivity**: Query `GET /api/health` (`{"status":"ok","database":"up"}`). `PrismaService` automatically upgrades `sslmode=require` to `sslmode=verify-full`, sizes the `pg.Pool` (`max=10`, `idleTimeoutMillis=30000`, `connectionTimeoutMillis=15000`), and catches idle compute auto-suspend events without crashing Node.

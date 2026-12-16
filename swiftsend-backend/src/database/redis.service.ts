@@ -2,36 +2,170 @@ import { Injectable, OnModuleInit, OnModuleDestroy, Logger } from "@nestjs/commo
 import { ConfigService } from "@nestjs/config";
 import { Redis } from "ioredis";
 
+export interface RedisLikeClient {
+  get(key: string): Promise<string | null>;
+  set(key: string, value: string, mode?: string, ttlSeconds?: number): Promise<"OK" | null>;
+  del(key: string): Promise<number>;
+  incr(key: string): Promise<number>;
+  expire(key: string, seconds: number): Promise<number>;
+}
+
+interface MemoryEntry {
+  value: string;
+  expiresAt?: number;
+}
+
+function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
+  const R = 6371;
+  const dLat = ((lat2 - lat1) * Math.PI) / 180;
+  const dLon = ((lon2 - lon1) * Math.PI) / 180;
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos((lat1 * Math.PI) / 180) *
+      Math.cos((lat2 * Math.PI) / 180) *
+      Math.sin(dLon / 2) *
+      Math.sin(dLon / 2);
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+/**
+ * Lightweight single-instance in-memory store used when no external Redis server is configured.
+ * Supports key/TTL operations, atomic counters, OTP verification, and geospatial rider queries.
+ */
+class InMemoryRedisStore implements RedisLikeClient {
+  private readonly store = new Map<string, MemoryEntry>();
+  private readonly geo = new Map<string, { lat: number; lng: number }>();
+
+  private readEntry(key: string): MemoryEntry | undefined {
+    const entry = this.store.get(key);
+    if (!entry) return undefined;
+    if (entry.expiresAt !== undefined && Date.now() > entry.expiresAt) {
+      this.store.delete(key);
+      return undefined;
+    }
+    return entry;
+  }
+
+  async get(key: string): Promise<string | null> {
+    return this.readEntry(key)?.value ?? null;
+  }
+
+  async set(key: string, value: string, mode?: string, ttlSeconds?: number): Promise<"OK"> {
+    const expiresAt =
+      mode?.toUpperCase() === "EX" && typeof ttlSeconds === "number" && ttlSeconds > 0
+        ? Date.now() + ttlSeconds * 1000
+        : undefined;
+    this.store.set(key, { value, expiresAt });
+    return "OK";
+  }
+
+  async del(key: string): Promise<number> {
+    return this.store.delete(key) ? 1 : 0;
+  }
+
+  async incr(key: string): Promise<number> {
+    const existing = this.readEntry(key);
+    const current = existing ? Number(existing.value) || 0 : 0;
+    const next = current + 1;
+    this.store.set(key, { value: String(next), expiresAt: existing?.expiresAt });
+    return next;
+  }
+
+  async expire(key: string, seconds: number): Promise<number> {
+    const existing = this.readEntry(key);
+    if (!existing) return 0;
+    existing.expiresAt = Date.now() + seconds * 1000;
+    return 1;
+  }
+
+  setGeo(riderId: string, lat: number, lng: number) {
+    this.geo.set(riderId, { lat, lng });
+  }
+
+  removeGeo(riderId: string) {
+    this.geo.delete(riderId);
+  }
+
+  getGeo(riderId: string): { lat: number; lng: number } | null {
+    return this.geo.get(riderId) ?? null;
+  }
+
+  findNearbyGeo(lat: number, lng: number, radiusKm: number): { riderId: string; distanceKm: number }[] {
+    const matches: { riderId: string; distanceKm: number }[] = [];
+    for (const [riderId, pos] of this.geo.entries()) {
+      const distanceKm = haversineKm(lat, lng, pos.lat, pos.lng);
+      if (distanceKm <= radiusKm) {
+        matches.push({ riderId, distanceKm: Math.round(distanceKm * 100) / 100 });
+      }
+    }
+    return matches.sort((a, b) => a.distanceKm - b.distanceKm);
+  }
+}
+
 @Injectable()
 export class RedisService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(RedisService.name);
-  public client: Redis;
+  private redisClient: Redis | null = null;
+  private readonly memoryStore = new InMemoryRedisStore();
+  public client: RedisLikeClient = this.memoryStore;
+  private mode: "redis" | "memory" = "memory";
 
   constructor(private readonly config: ConfigService) {}
 
   onModuleInit() {
-    const host = this.config.get<string>("REDIS_HOST");
-    const port = Number(this.config.get<string>("REDIS_PORT"));
-    const password = this.config.get<string>("REDIS_PASSWORD");
+    const enabledFlag = this.config.get<string>("REDIS_ENABLED");
+    const redisUrl = this.config.get<string>("REDIS_URL")?.trim();
+    const host = this.config.get<string>("REDIS_HOST")?.trim();
+    const port = Number(this.config.get<string>("REDIS_PORT") || 6379);
+    const password = this.config.get<string>("REDIS_PASSWORD")?.trim();
 
-    this.client = new Redis({
-      host,
-      port,
-      ...(password ? { password } : {}),
-      maxRetriesPerRequest: 3,
+    if (enabledFlag === "false" || (!redisUrl && !host)) {
+      this.mode = "memory";
+      this.client = this.memoryStore;
+      this.logger.warn(
+        "🧠 Redis not configured (or REDIS_ENABLED=false); using single-instance in-memory store for OTP, cache, and rider geolocation."
+      );
+      return;
+    }
+
+    if (redisUrl) {
+      const useTls = redisUrl.startsWith("rediss://");
+      this.redisClient = new Redis(redisUrl, {
+        maxRetriesPerRequest: 3,
+        ...(useTls ? { tls: { rejectUnauthorized: true } } : {}),
+      });
+    } else {
+      this.redisClient = new Redis({
+        host,
+        port: Number.isFinite(port) && port > 0 ? port : 6379,
+        ...(password ? { password } : {}),
+        maxRetriesPerRequest: 3,
+      });
+    }
+
+    this.mode = "redis";
+    this.client = this.redisClient as unknown as RedisLikeClient;
+
+    this.redisClient.on("connect", () => {
+      this.logger.log(
+        redisUrl ? "⚡ Connected to Redis via REDIS_URL" : `⚡ Connected to Redis at ${host}:${port}`
+      );
     });
 
-    this.client.on("connect", () => {
-      this.logger.log(`⚡ Connected to Redis at ${host}:${port}`);
-    });
-
-    this.client.on("error", (err) => {
-      this.logger.error("Redis connection error:", err);
+    this.redisClient.on("error", (err) => {
+      this.logger.error("Redis connection error:", err.message || err);
     });
   }
 
   onModuleDestroy() {
-    this.client.disconnect();
+    if (this.redisClient) {
+      this.redisClient.disconnect();
+      this.redisClient = null;
+    }
+  }
+
+  getMode(): "redis" | "memory" {
+    return this.mode;
   }
 
   // --- OTP Helper Methods ---
@@ -77,9 +211,12 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
   // --- Geospatial Rider Tracking Methods ---
 
   async updateRiderLocation(riderId: string, lat: number, lng: number): Promise<void> {
-    // Redis GEOADD format: key longitude latitude member
-    await this.client.geoadd("riders:online", lng, lat, riderId);
-    // Also store last updated timestamp & coordinates in a hash for quick metadata reads
+    if (this.redisClient) {
+      await this.redisClient.geoadd("riders:online", lng, lat, riderId);
+    } else {
+      this.memoryStore.setGeo(riderId, lat, lng);
+    }
+
     await this.client.set(
       `rider:pos:${riderId}`,
       JSON.stringify({ lat, lng, updatedAt: Date.now() }),
@@ -89,7 +226,11 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
   }
 
   async removeRiderLocation(riderId: string): Promise<void> {
-    await this.client.zrem("riders:online", riderId);
+    if (this.redisClient) {
+      await this.redisClient.zrem("riders:online", riderId);
+    } else {
+      this.memoryStore.removeGeo(riderId);
+    }
     await this.client.del(`rider:pos:${riderId}`);
   }
 
@@ -98,8 +239,12 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     lng: number,
     radiusKm = 25
   ): Promise<{ riderId: string; distanceKm: number }[]> {
+    if (!this.redisClient) {
+      return this.memoryStore.findNearbyGeo(lat, lng, radiusKm);
+    }
+
     try {
-      const results = (await (this.client as any).geosearch(
+      const results = (await (this.redisClient as any).geosearch(
         "riders:online",
         "FROMLONLAT",
         lng,
@@ -126,7 +271,11 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
   }
 
   async getRiderLocation(riderId: string): Promise<{ lat: number; lng: number } | null> {
-    const pos = await this.client.geopos("riders:online", riderId);
+    if (!this.redisClient) {
+      return this.memoryStore.getGeo(riderId);
+    }
+
+    const pos = await this.redisClient.geopos("riders:online", riderId);
     if (pos && pos[0]) {
       const [lngStr, latStr] = pos[0];
       return {

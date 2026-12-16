@@ -1,0 +1,14 @@
+Industry-Standard Delivery Fee & Order Pricing Engine Plan
+1. Industry Standard Benchmark (How Top Grocery & Last-Mile Platforms Charge)
+
+Leading on-demand grocery and personal-shopping platforms (Instacart, Glovo, Bolt Food, Chowdeck) avoid a one-size-fits-all static fee because a 1.5 km trip from Kejetia Market to Adum costs riders far less fuel and time than a 12 km trip to Tanoso or East Legon.
+
+The industry standard combines four pricing levers:
+
+Base Delivery Fee (baseDeliveryFee): Covers rider dispatch and the first 
+𝑁
+ km
+N km (includedRadiusKm, typically 3 km) from the city's central market hub.
+Distance Surcharge (perKmFee): A transparent per-kilometer rate (e.g., GHS 2.00/km) applied only to the distance beyond the included base radius, calculated via Haversine/road distance from the nearest market hub (Accra, Kumasi, Tema).
+Maximum Fee Cap (maxDeliveryFee): Caps the delivery fee (e.g., GHS 40.00) so suburban customers are protected from extreme charges.
+Free Delivery Threshold (freeDeliveryThreshold): Waives the delivery fee (GHS 0.00) when a customer's shopping budget reaches a configurable minimum (e.g., GHS 300.00), driving higher Average Order Value (AOV).
