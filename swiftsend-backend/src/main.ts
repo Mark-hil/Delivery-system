@@ -22,10 +22,52 @@ async function bootstrap() {
 
   const isProd = process.env.NODE_ENV === "production";
 
-  // Security Headers (allow cross-origin image loading from http://localhost:5173)
+  // Security Headers (allow served React SPA + Leaflet/OSM/Google Maps/Fonts/Cloudinary assets)
   app.use(
     helmet({
-      contentSecurityPolicy: isProd ? undefined : false, // Allows Swagger UI to render smoothly in non-prod
+      contentSecurityPolicy: isProd
+        ? {
+            directives: {
+              defaultSrc: ["'self'"],
+              scriptSrc: [
+                "'self'",
+                "'unsafe-inline'",
+                "https://unpkg.com",
+                "https://maps.googleapis.com",
+              ],
+              styleSrc: [
+                "'self'",
+                "'unsafe-inline'",
+                "https://fonts.googleapis.com",
+                "https://unpkg.com",
+              ],
+              fontSrc: ["'self'", "data:", "https://fonts.gstatic.com"],
+              imgSrc: [
+                "'self'",
+                "data:",
+                "blob:",
+                "https://*.tile.openstreetmap.org",
+                "https://tile.openstreetmap.org",
+                "https://*.google.com",
+                "https://*.googleapis.com",
+                "https://*.gstatic.com",
+                "https://unpkg.com",
+                "https://res.cloudinary.com",
+              ],
+              connectSrc: [
+                "'self'",
+                "ws:",
+                "wss:",
+                "https://nominatim.openstreetmap.org",
+                "https://photon.komoot.io",
+                "https://router.project-osrm.org",
+                "https://maps.googleapis.com",
+                "https://api.paystack.co",
+              ],
+              frameSrc: ["'self'", "https://checkout.paystack.com"],
+            },
+          }
+        : false, // Allows Swagger UI to render smoothly in non-prod
       crossOriginResourcePolicy: { policy: "cross-origin" },
     })
   );
@@ -67,6 +109,18 @@ async function bootstrap() {
     })
   );
 
+  // Serve compiled React SPA bundle when co-hosted in single-service Docker deployments
+  const frontendDistCandidates = [
+    process.env.FRONTEND_DIST_DIR,
+    path.resolve(process.cwd(), "public"),
+  ].filter((p): p is string => Boolean(p));
+  const frontendDist = frontendDistCandidates.find((dir) =>
+    fs.existsSync(path.join(dir, "index.html"))
+  );
+  if (frontendDist) {
+    app.use(express.static(frontendDist, { maxAge: "7d", index: false }));
+  }
+
   // OpenAPI / Swagger Documentation (non-production only)
   if (!isProd) {
     const swaggerConfig = new DocumentBuilder()
@@ -92,10 +146,32 @@ async function bootstrap() {
     });
   }
 
+  await app.init();
+
+  if (frontendDist) {
+    const indexHtmlPath = path.join(frontendDist, "index.html");
+    const expressApp = app.getHttpAdapter().getInstance();
+    expressApp.use((req: express.Request, res: express.Response, next: express.NextFunction) => {
+      if (req.method !== "GET" && req.method !== "HEAD") return next();
+      if (
+        req.path === "/api" ||
+        req.path.startsWith("/api/") ||
+        req.path.startsWith("/uploads/") ||
+        req.path.startsWith("/socket.io")
+      ) {
+        return next();
+      }
+      return res.sendFile(indexHtmlPath);
+    });
+  }
+
   const port = Number(process.env.PORT || 4000);
   const backendUrl = process.env.BACKEND_URL || `http://localhost:${port}`;
   await app.listen(port);
   console.log(`🚀 SwiftSend Backend running at ${backendUrl}/api`);
+  if (frontendDist) {
+    console.log(`🌐 Serving SwiftSend Frontend SPA from ${frontendDist}`);
+  }
   if (!isProd) {
     console.log(`📚 Interactive Swagger API Docs: ${backendUrl}/api/docs`);
   }

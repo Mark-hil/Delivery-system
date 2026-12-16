@@ -61,15 +61,26 @@ export class PaymentsService {
   private resolveSafeCallbackUrl(customUrl?: string): string {
     if (!customUrl) return this.defaultCallbackUrl;
     try {
-      const allowedOrigin = new URL(
-        this.config.get<string>("FRONTEND_URL") || this.defaultCallbackUrl
-      ).origin;
       const candidateOrigin = new URL(customUrl).origin;
-      if (candidateOrigin === allowedOrigin) {
+      const rawAllowed = (this.config.get<string>("FRONTEND_URL") || this.defaultCallbackUrl || "")
+        .split(",")
+        .map((u) => u.trim())
+        .filter(Boolean);
+      const allowedOrigins = rawAllowed
+        .map((u) => {
+          try {
+            return new URL(u).origin;
+          } catch {
+            return null;
+          }
+        })
+        .filter((o): o is string => Boolean(o));
+
+      if (allowedOrigins.includes(candidateOrigin)) {
         return customUrl;
       }
     } catch {
-      // Invalid URL falls back to defaultCallbackUrl
+      // Invalid URL falls back to validation error below
     }
     throw new BadRequestException("Callback URL must match the trusted frontend origin");
   }
