@@ -7,7 +7,8 @@ import { CustomerUser } from "@/types";
 
 const tabs: { to: string; label: string; icon: IconName }[] = [
   { to: "/customer/home", label: "Home", icon: "home" },
-  { to: "/customer/orders", label: "Orders", icon: "orders" },
+  { to: "/customer/orders", label: "My Deliveries", icon: "orders" },
+  { to: "/customer/reports", label: "Reports", icon: "reports" },
   { to: "/customer/profile", label: "Profile", icon: "profile" },
 ];
 

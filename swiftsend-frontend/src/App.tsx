@@ -26,7 +26,7 @@ import { LiveTrackingPage } from "@/pages/customer/LiveTrackingPage";
 import { DeliveryCompletedPage } from "@/pages/customer/DeliveryCompletedPage";
 import { RateRiderPage } from "@/pages/customer/RateRiderPage";
 import { OrdersPage } from "@/pages/customer/OrdersPage";
-import { WalletPage } from "@/pages/customer/WalletPage";
+import { CustomerReportsPage } from "@/pages/customer/CustomerReportsPage";
 import { ProfilePage } from "@/pages/customer/ProfilePage";
 
 import { RiderLayout } from "@/layouts/RiderLayout";
@@ -46,6 +46,7 @@ import { AdminDeliveriesPage } from "@/pages/admin/AdminDeliveriesPage";
 import { AdminPaymentsPage } from "@/pages/admin/AdminPaymentsPage";
 import { AdminReportsPage } from "@/pages/admin/AdminReportsPage";
 import { AdminSettingsPage } from "@/pages/admin/AdminSettingsPage";
+import { AdminNotificationsPage } from "@/pages/admin/AdminNotificationsPage";
 
 function AppRoutes() {
   return (
@@ -67,7 +68,7 @@ function AppRoutes() {
         <Route element={<CustomerLayout />}>
           <Route path="/customer/home" element={<HomePage />} />
           <Route path="/customer/orders" element={<OrdersPage />} />
-          <Route path="/customer/wallet" element={<WalletPage />} />
+          <Route path="/customer/reports" element={<CustomerReportsPage />} />
           <Route path="/customer/profile" element={<ProfilePage />} />
         </Route>
         <Route path="/customer/request" element={<RequestDeliveryPage />} />
@@ -96,6 +97,7 @@ function AppRoutes() {
       <Route element={<RequireAdmin />}>
         <Route element={<AdminLayout />}>
           <Route path="/admin/dashboard" element={<AdminDashboardPage />} />
+          <Route path="/admin/notifications" element={<AdminNotificationsPage />} />
           <Route path="/admin/users" element={<AdminUsersPage />} />
           <Route path="/admin/riders" element={<AdminRidersPage />} />
           <Route path="/admin/deliveries" element={<AdminDeliveriesPage />} />

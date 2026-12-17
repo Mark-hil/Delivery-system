@@ -1,24 +1,68 @@
-import React from "react";
+import React, { useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/context/AuthContext";
 import { useUI } from "@/context/UIContext";
 import { CustomerUser } from "@/types";
 
-const menu = [
-  { icon: "📍", label: "Saved addresses" },
-  { icon: "💳", label: "Payment methods" },
-  { icon: "🔔", label: "Notification settings" },
-  { icon: "🎧", label: "Support" },
-];
+const NOTIF_PREFS_KEY = "swiftsend_customer_notif_prefs";
+
+interface NotifPrefs {
+  deliveryUpdates: boolean;
+  promoAlerts: boolean;
+  receiptEmails: boolean;
+}
+
+function loadNotifPrefs(): NotifPrefs {
+  try {
+    const raw = localStorage.getItem(NOTIF_PREFS_KEY);
+    if (raw) return JSON.parse(raw) as NotifPrefs;
+  } catch {
+    // ignore
+  }
+  return { deliveryUpdates: true, promoAlerts: true, receiptEmails: true };
+}
 
 export const ProfilePage: React.FC = () => {
+  const navigate = useNavigate();
   const { session, signOut } = useAuth();
   const { toast, confirm } = useUI();
   const customer = session?.user as CustomerUser;
 
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [paymentMethodsOpen, setPaymentMethodsOpen] = useState(false);
+  const [supportOpen, setSupportOpen] = useState(false);
+  const [prefs, setPrefs] = useState<NotifPrefs>(loadNotifPrefs);
+
+  const togglePref = (key: keyof NotifPrefs) => {
+    setPrefs((prev) => {
+      const next = { ...prev, [key]: !prev[key] };
+      try {
+        localStorage.setItem(NOTIF_PREFS_KEY, JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+    toast("Notification preference updated.");
+  };
+
   const handleLogout = async () => {
-    const ok = await confirm({ title: "Log out", message: "Are you sure you want to log out?", confirmLabel: "Log out", destructive: true });
+    const ok = await confirm({
+      title: "Log out",
+      message: "Are you sure you want to log out?",
+      confirmLabel: "Log out",
+      destructive: true,
+    });
     if (ok) await signOut();
   };
+
+  const menu = [
+    { icon: "🚚", label: "My Deliveries", action: () => navigate("/customer/orders") },
+    { icon: "📊", label: "Reports & Receipts", action: () => navigate("/customer/reports") },
+    { icon: "💳", label: "Payment Methods", action: () => setPaymentMethodsOpen(true) },
+    { icon: "🔔", label: "Notification Settings", action: () => setNotifOpen(true) },
+    { icon: "🎧", label: "Support", action: () => setSupportOpen(true) },
+  ];
 
   return (
     <div className="laptop-two-col" style={{ padding: 0 }}>
@@ -47,18 +91,108 @@ export const ProfilePage: React.FC = () => {
 
       <div className="laptop-card flush-x">
         {menu.map((m) => (
-          <button key={m.label} className="menu-row" onClick={() => toast(`${m.label} isn't wired up in this demo build.`)}>
+          <button key={m.label} type="button" className="menu-row" onClick={m.action}>
             <div className="icon-wrap">{m.icon}</div>
             <span className="label">{m.label}</span>
             <span className="muted">›</span>
           </button>
         ))}
 
-        <button className="menu-row" style={{ borderBottom: "none" }} onClick={handleLogout}>
+        <button type="button" className="menu-row" style={{ borderBottom: "none" }} onClick={handleLogout}>
           <div className="icon-wrap">↪</div>
           <span className="label" style={{ color: "var(--danger)" }}>Logout</span>
         </button>
       </div>
+
+      {paymentMethodsOpen && (
+        <div className="modal-backdrop" onClick={() => setPaymentMethodsOpen(false)}>
+          <div className="modal-sheet" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h3>Payment Methods</h3>
+              <button type="button" onClick={() => setPaymentMethodsOpen(false)} aria-label="Close">✕</button>
+            </div>
+            <p className="muted" style={{ fontSize: 13, lineHeight: 1.5, marginBottom: 14 }}>
+              SwiftSend processes all customer delivery payments directly per booking via Paystack:
+            </p>
+            <div className="kv-row">
+              <span className="k">Mobile Money</span>
+              <span className="v">MTN MoMo · Telecel Cash · AT Money</span>
+            </div>
+            <div className="kv-row">
+              <span className="k">Bank Cards</span>
+              <span className="v">Visa · Mastercard</span>
+            </div>
+            <div className="kv-row" style={{ borderBottom: "none" }}>
+              <span className="k">Receipts</span>
+              <span className="v">Instant PDF download after checkout</span>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {notifOpen && (
+        <div className="modal-backdrop" onClick={() => setNotifOpen(false)}>
+          <div className="modal-sheet" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h3>Notification Settings</h3>
+              <button type="button" onClick={() => setNotifOpen(false)} aria-label="Close">✕</button>
+            </div>
+            <div className="kv-row" style={{ alignItems: "center", padding: "10px 0" }}>
+              <div>
+                <div style={{ fontWeight: 600, fontSize: 13 }}>Delivery Status Updates</div>
+                <div className="muted" style={{ fontSize: 11.5 }}>Rider dispatch, pickup &amp; arrival alerts</div>
+              </div>
+              <button type="button" className={`switch ${prefs.deliveryUpdates ? "on" : ""}`} onClick={() => togglePref("deliveryUpdates")}>
+                <span className="knob" />
+              </button>
+            </div>
+            <div className="kv-row" style={{ alignItems: "center", padding: "10px 0" }}>
+              <div>
+                <div style={{ fontWeight: 600, fontSize: 13 }}>Promo &amp; Discount Alerts</div>
+                <div className="muted" style={{ fontSize: 11.5 }}>New discount codes and seasonal offers</div>
+              </div>
+              <button type="button" className={`switch ${prefs.promoAlerts ? "on" : ""}`} onClick={() => togglePref("promoAlerts")}>
+                <span className="knob" />
+              </button>
+            </div>
+            <div className="kv-row" style={{ alignItems: "center", padding: "10px 0", borderBottom: "none" }}>
+              <div>
+                <div style={{ fontWeight: 600, fontSize: 13 }}>Payment Receipts</div>
+                <div className="muted" style={{ fontSize: 11.5 }}>Confirmation summaries for completed orders</div>
+              </div>
+              <button type="button" className={`switch ${prefs.receiptEmails ? "on" : ""}`} onClick={() => togglePref("receiptEmails")}>
+                <span className="knob" />
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {supportOpen && (
+        <div className="modal-backdrop" onClick={() => setSupportOpen(false)}>
+          <div className="modal-sheet" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h3>SwiftSend Support</h3>
+              <button type="button" onClick={() => setSupportOpen(false)} aria-label="Close">✕</button>
+            </div>
+            <p className="muted" style={{ fontSize: 13, lineHeight: 1.5, marginBottom: 14 }}>
+              Need help with an active delivery, payment receipt, or promo code? Reach our dispatch team directly:
+            </p>
+            <div className="kv-row">
+              <span className="k">Support Email</span>
+              <a className="v link-text" href="mailto:support@swiftsend.app">support@swiftsend.app</a>
+            </div>
+            <div className="kv-row">
+              <span className="k">Dispatch Hotline</span>
+              <a className="v link-text" href="tel:+233302000111">+233 30 200 0111</a>
+            </div>
+            <div className="kv-row" style={{ borderBottom: "none" }}>
+              <span className="k">Operating Hours</span>
+              <span className="v">Mon–Sun · 6:00 AM – 10:00 PM</span>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

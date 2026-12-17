@@ -42,6 +42,10 @@ function notify(title: string, body: string) {
   }
 }
 
+export function showLocalNotification(title: string, body: string): void {
+  notify(title, body);
+}
+
 const WARNING_WINDOWS_DAYS = [14, 7, 1];
 
 /**

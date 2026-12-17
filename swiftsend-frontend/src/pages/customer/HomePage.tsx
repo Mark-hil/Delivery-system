@@ -1,32 +1,96 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { MapBlock } from "@/components/MapBlock";
-import { SectionTitle, StatusBadge } from "@/components/Primitives";
+import { SectionTitle, StatusBadge, BadgeTone } from "@/components/Primitives";
 import { useAuth } from "@/context/AuthContext";
+import { useDelivery } from "@/context/DeliveryContext";
+import * as api from "@/services/mockApi";
+import { OrderSummary, PlatformSettings } from "@/services/mockApi";
 import { CustomerUser } from "@/types";
+import { formatCedis, formatDateTime, initialsOf } from "@/utils/formatters";
 
-const quickActions = [
-  { label: "Send package", bg: "var(--green-soft)", icon: "📦" },
-  { label: "Schedule", bg: "#FFF6DE", icon: "📅" },
-  { label: "Business", bg: "var(--blue-soft)", icon: "💼" },
-  { label: "Saved", bg: "var(--purple-soft)", icon: "🔖" },
-];
-
-const recents: { initials: string; title: string; sub: string; status: string; tone: "green" | "red" }[] = [
-  { initials: "AD", title: "To Ama D. — Adenta", sub: "Yesterday · GH₵ 38", status: "Delivered", tone: "green" },
-  { initials: "KK", title: "To Kofi K. — East Legon", sub: "Mon · GH₵ 54.50", status: "Cancelled", tone: "red" },
-  { initials: "EB", title: "To Efua B. — Dansoman", sub: "Sun · GH₵ 27", status: "Delivered", tone: "green" },
-];
+const statusTone: Record<string, BadgeTone> = {
+  "In transit": "blue",
+  "In Transit": "blue",
+  Arriving: "purple",
+  "Rider Arriving": "purple",
+  Pending: "gray",
+  "Searching Rider": "gray",
+  "Rider Accepted": "blue",
+  "Picked Up": "blue",
+  Delivered: "green",
+  Cancelled: "red",
+};
 
 export const HomePage: React.FC = () => {
   const navigate = useNavigate();
   const { session } = useAuth();
+  const { setDraft } = useDelivery();
   const customer = session?.user as CustomerUser | undefined;
   const displayName =
     customer?.fullName?.trim().split(/\s+/)[0] ||
     customer?.email?.split("@")[0] ||
     customer?.phone ||
     "Friend";
+
+  const [recents, setRecents] = useState<OrderSummary[] | null>(null);
+  const [promo, setPromo] = useState<Pick<PlatformSettings, "promoTitle" | "promoSubtitle" | "promoPercentLabel">>({
+    promoTitle: "Get 20% off your next 3 deliveries",
+    promoSubtitle: "Use code SWIFT20 at checkout",
+    promoPercentLabel: "20% OFF",
+  });
+
+  useEffect(() => {
+    api.fetchCustomerOrders().then((orders) => setRecents(orders.slice(0, 3))).catch(() => setRecents([]));
+    api.getPlatformSettings().then((s) => {
+      setPromo({
+        promoTitle: s.promoTitle,
+        promoSubtitle: s.promoSubtitle,
+        promoPercentLabel: s.promoPercentLabel,
+      });
+    }).catch(() => {});
+  }, []);
+
+  const quickActions = [
+    {
+      label: "Send package",
+      bg: "var(--green-soft)",
+      icon: "📦",
+      onClick: () => {
+        setDraft({ deliveryType: "immediate" });
+        navigate("/customer/request");
+      },
+    },
+    {
+      label: "Schedule",
+      bg: "#FFF6DE",
+      icon: "📅",
+      onClick: () => {
+        setDraft({ deliveryType: "scheduled" });
+        navigate("/customer/request");
+      },
+    },
+    {
+      label: "My Deliveries",
+      bg: "var(--blue-soft)",
+      icon: "🚚",
+      onClick: () => navigate("/customer/orders"),
+    },
+    {
+      label: "Reports",
+      bg: "var(--purple-soft)",
+      icon: "📊",
+      onClick: () => navigate("/customer/reports"),
+    },
+  ];
+
+  const handlePromoClick = () => {
+    const match = promo.promoSubtitle.match(/\b([A-Z0-9]{4,16})\b/);
+    if (match) {
+      setDraft({ promoCode: match[1] });
+    }
+    navigate("/customer/request");
+  };
 
   return (
     <div>
@@ -40,6 +104,7 @@ export const HomePage: React.FC = () => {
           </div>
 
           <button
+            type="button"
             className="home-search-pill"
             onClick={() => navigate("/customer/request")}
             style={{
@@ -65,8 +130,9 @@ export const HomePage: React.FC = () => {
             {quickActions.map((q) => (
               <button
                 key={q.label}
+                type="button"
                 className="quick-action-btn"
-                onClick={() => navigate("/customer/request")}
+                onClick={q.onClick}
                 style={{ background: "var(--white)", border: "1px solid var(--line)", borderRadius: 16, padding: "14px 8px", textAlign: "center" }}
               >
                 <div style={{ width: 32, height: 32, borderRadius: 10, background: q.bg, display: "flex", alignItems: "center", justifyContent: "center", margin: "0 auto 8px", fontSize: 15 }}>
@@ -77,7 +143,9 @@ export const HomePage: React.FC = () => {
             ))}
           </div>
 
-          <div
+          <button
+            type="button"
+            onClick={handlePromoClick}
             className="home-promo-card"
             style={{
               margin: "16px 22px 0",
@@ -88,36 +156,65 @@ export const HomePage: React.FC = () => {
               justifyContent: "space-between",
               alignItems: "center",
               gap: 12,
+              width: "calc(100% - 44px)",
+              border: "none",
+              textAlign: "left",
             }}
           >
             <div>
-              <div style={{ fontFamily: "var(--font-display)", fontWeight: 600, fontSize: 14, color: "white" }}>Your first delivery's on us</div>
-              <div style={{ fontSize: 11.5, color: "#DFF3E7", marginTop: 3 }}>Any drop-off under 5km, just this week</div>
+              <div style={{ fontFamily: "var(--font-display)", fontWeight: 600, fontSize: 14, color: "white" }}>
+                {promo.promoTitle}
+              </div>
+              <div style={{ fontSize: 11.5, color: "#DFF3E7", marginTop: 3 }}>
+                {promo.promoSubtitle}
+              </div>
             </div>
             <div style={{ background: "rgba(255,255,255,0.18)", borderRadius: 10, padding: "8px 12px", fontWeight: 800, fontSize: 13, color: "white", flexShrink: 0 }}>
-              –100%
+              {promo.promoPercentLabel}
             </div>
-          </div>
+          </button>
         </div>
 
         <div className="split-map">
-          <MapBlock badge="● 6 riders nearby" showRoute={false} showNearbyRiders autoLocateUser />
+          <MapBlock badge="● Live riders nearby" showRoute={false} showNearbyRiders autoLocateUser />
         </div>
       </div>
 
-      <SectionTitle title="Recent deliveries" action="See all" onAction={() => navigate("/customer/orders")} />
-      <div className="list-grid">
-        {recents.map((r) => (
-          <div key={r.title} className="row-list-item">
-            <div className="icon">{r.initials}</div>
-            <div className="meta">
-              <div className="title">{r.title}</div>
-              <div className="sub">{r.sub}</div>
-            </div>
-            <StatusBadge label={r.status} tone={r.tone} />
-          </div>
-        ))}
-      </div>
+      <SectionTitle title="Recent deliveries" action="My Deliveries →" onAction={() => navigate("/customer/orders")} />
+      {recents === null ? (
+        <div className="loading-center" style={{ padding: 24 }}>
+          <div className="spinner" />
+        </div>
+      ) : recents.length === 0 ? (
+        <div className="muted" style={{ padding: "8px 22px 24px", fontSize: 13 }}>
+          No deliveries yet. Tap <strong>Send package</strong> above to create your first delivery.
+        </div>
+      ) : (
+        <div className="list-grid">
+          {recents.map((r) => {
+            const amount = typeof r.amount === "number" ? r.amount : parseFloat(String(r.amount)) || 0;
+            return (
+              <button
+                key={r.id}
+                type="button"
+                className="row-list-item"
+                style={{ textAlign: "left", width: "calc(100% - 44px)" }}
+                onClick={() => navigate("/customer/orders")}
+              >
+                <div className="icon">{initialsOf(r.route.split("→")[1] || r.route) || "SS"}</div>
+                <div className="meta">
+                  <div className="title">{r.route}</div>
+                  <div className="sub">
+                    {r.trackingNumber ? `#${r.trackingNumber} · ` : ""}
+                    {formatCedis(amount)} · {formatDateTime(r.when)}
+                  </div>
+                </div>
+                <StatusBadge label={r.status} tone={statusTone[r.status] ?? "gray"} />
+              </button>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 };

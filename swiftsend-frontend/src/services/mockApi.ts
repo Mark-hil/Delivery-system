@@ -197,7 +197,6 @@ let customerDb: CustomerUser[] = [
     phone: "0248125567",
     email: "ama.owusu@email.com",
     avatarInitials: "AO",
-    walletBalance: 214.3,
   },
 ];
 
@@ -361,13 +360,58 @@ export async function updateTariff(
   return vehicleTariffs.find((t) => t.vehicleType === vehicleType)!;
 }
 
+const SETTINGS_CACHE_KEY = "swiftsend_platform_settings_v1";
+const settingsListeners = new Set<(s: PlatformSettings) => void>();
+
+export function onPlatformSettingsChange(listener: (s: PlatformSettings) => void): () => void {
+  settingsListeners.add(listener);
+  return () => {
+    settingsListeners.delete(listener);
+  };
+}
+
+function notifySettingsListeners(next: PlatformSettings) {
+  settingsListeners.forEach((cb) => cb(next));
+  if (typeof window !== "undefined") {
+    try {
+      localStorage.setItem(SETTINGS_CACHE_KEY, JSON.stringify(next));
+      window.dispatchEvent(new CustomEvent("swiftsend:settings-updated", { detail: next }));
+    } catch {
+      // ignore storage errors
+    }
+  }
+}
+
+function loadCachedSettings(): Partial<PlatformSettings> | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = localStorage.getItem(SETTINGS_CACHE_KEY);
+    return raw ? (JSON.parse(raw) as Partial<PlatformSettings>) : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function getPlatformSettings(): Promise<PlatformSettings> {
-  const res = await apiCall<PlatformSettings>("/settings");
-  if (res.ok) {
-    platformSettings = { ...platformSettings, ...res.data };
+  const cached = loadCachedSettings();
+  const res = await apiCall<PlatformSettings>("/settings").catch(() => ({ ok: false as const }));
+  if (res.ok && res.data) {
+    platformSettings = {
+      ...platformSettings,
+      ...(cached ?? {}),
+      ...res.data,
+      maintenanceMode:
+        typeof res.data.maintenanceMode === "boolean"
+          ? res.data.maintenanceMode
+          : Boolean(cached?.maintenanceMode ?? platformSettings.maintenanceMode),
+    };
+    notifySettingsListeners({ ...platformSettings });
     return { ...platformSettings };
   }
-  await mockDelay(200);
+  await mockDelay(150);
+  if (cached) {
+    platformSettings = { ...platformSettings, ...cached };
+  }
   return { ...platformSettings };
 }
 
@@ -375,13 +419,23 @@ export async function updatePlatformSettings(patch: Partial<PlatformSettings>): 
   const res = await apiCall<PlatformSettings>("/admin/settings", {
     method: "PATCH",
     body: JSON.stringify(patch),
-  });
-  if (res.ok) {
-    platformSettings = { ...platformSettings, ...res.data };
+  }).catch(() => ({ ok: false as const }));
+  if (res.ok && res.data) {
+    platformSettings = {
+      ...platformSettings,
+      ...patch,
+      ...res.data,
+      maintenanceMode:
+        typeof res.data.maintenanceMode === "boolean"
+          ? res.data.maintenanceMode
+          : Boolean(patch.maintenanceMode ?? platformSettings.maintenanceMode),
+    };
+    notifySettingsListeners({ ...platformSettings });
     return { ...platformSettings };
   }
-  await mockDelay(500);
+  await mockDelay(300);
   platformSettings = { ...platformSettings, ...patch };
+  notifySettingsListeners({ ...platformSettings });
   return { ...platformSettings };
 }
 
@@ -654,21 +708,57 @@ export async function requestRider(
     pickupLng?: number;
     dropoffLat?: number;
     dropoffLng?: number;
-    paymentMethod?: "wallet" | "mobile_money" | "card";
+    paymentMethod?: "mobile_money" | "card";
+    promoCode?: string;
+    discountAmount?: number;
+    originalTotalFee?: number;
   }
 ): Promise<DeliveryRequest> {
-  const res = await apiCall<DeliveryRequest>("/deliveries/request", {
-    method: "POST",
-    body: JSON.stringify(draft),
-  });
+  const hasPromo = Boolean(draft.promoCode && draft.promoCode.trim().length > 0 && (draft.discountAmount ?? 0) > 0);
+  const { promoCode, discountAmount, originalTotalFee, ...coreDraft } = draft;
+  const payload = hasPromo
+    ? { ...coreDraft, promoCode: promoCode!.trim().toUpperCase(), discountAmount, originalTotalFee }
+    : coreDraft;
+
+  let res: { ok: true; data: DeliveryRequest } | { ok: false };
+  try {
+    res = await apiCall<DeliveryRequest>("/deliveries/request", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "";
+    // If backend DTO rejects extra promo fields (forbidNonWhitelisted), retry with core payload
+    if (hasPromo && /should not exist|bad request|400/i.test(msg)) {
+      res = await apiCall<DeliveryRequest>("/deliveries/request", {
+        method: "POST",
+        body: JSON.stringify(coreDraft),
+      });
+    } else {
+      throw err;
+    }
+  }
+
   if (res.ok) {
-    return res.data;
+    return {
+      ...res.data,
+      promoCode: res.data.promoCode ?? (hasPromo ? promoCode : undefined),
+      discountAmount: res.data.discountAmount ?? (hasPromo ? discountAmount : undefined),
+      originalTotalFee: res.data.originalTotalFee ?? (hasPromo ? originalTotalFee : undefined),
+      totalFee:
+        hasPromo && discountAmount && res.data.totalFee === originalTotalFee
+          ? draft.totalFee
+          : res.data.totalFee,
+    };
   }
 
   await mockDelay(400);
+  const trackingNumber = `SS-${20200 + Math.floor(Math.random() * 799)}`;
   const delivery: DeliveryRequest = {
-    ...draft,
-    id: `SS-${20100 + Math.floor(Math.random() * 900)}`,
+    ...coreDraft,
+    ...(hasPromo ? { promoCode, discountAmount, originalTotalFee } : {}),
+    id: trackingNumber,
+    trackingNumber,
     status: "searching",
     createdAt: new Date().toISOString(),
   };
@@ -680,6 +770,12 @@ export async function fetchDeliveryById(id: string): Promise<DeliveryRequest | n
   if (res.ok) {
     return res.data;
   }
+  return null;
+}
+
+export async function getDeliveryReceiptData(idOrTracking: string): Promise<DeliveryRequest | null> {
+  const byId = await fetchDeliveryById(idOrTracking);
+  if (byId) return byId;
   return null;
 }
 
@@ -729,9 +825,22 @@ export interface OrderSummary {
   route: string;
   status: DeliveryStatusLabel | string;
   amount: number;
+  baseFee?: number;
+  distanceFee?: number;
+  serviceFee?: number;
+  surgeFee?: number;
+  distanceKm?: number;
+  etaMinutes?: number;
+  vehicleType?: string;
+  promoCode?: string;
+  discountAmount?: number;
+  paymentMethod?: string;
   deliveryOtp?: string;
   riderName?: string | null;
+  customerName?: string;
+  customerPhone?: string;
   when: string;
+  createdAt?: string;
 }
 export type DeliveryStatusLabel =
   | "In transit"
@@ -747,56 +856,383 @@ export type DeliveryStatusLabel =
 
 export async function fetchCustomerOrders(): Promise<OrderSummary[]> {
   const res = await apiCall<OrderSummary[]>("/customer/orders");
-  if (res.ok) {
-    return res.data;
+  if (res.ok && Array.isArray(res.data)) {
+    return res.data.map((o) => ({
+      ...o,
+      trackingNumber: o.trackingNumber || o.id,
+      createdAt: o.createdAt || o.when,
+    }));
   }
 
-  await mockDelay(500);
+  await mockDelay(350);
   return [
-    { id: "SS-20117", route: "Osu → East Legon", status: "In transit", amount: 46.5, when: new Date().toISOString() },
-    { id: "SS-20116", route: "Kaneshie → Adenta", status: "Arriving", amount: 35.5, when: new Date().toISOString() },
-    { id: "SS-20115", route: "Dansoman → Airport Res.", status: "Pending", amount: 27, when: new Date().toISOString() },
+    {
+      id: "SS-20117",
+      trackingNumber: "SS-20117",
+      pickupAddress: "12 Oxford Street, Osu",
+      dropoffAddress: "Plot 9 Boundary Road, East Legon",
+      route: "Osu → East Legon",
+      status: "In transit",
+      amount: 46.5,
+      baseFee: 15,
+      distanceFee: 29.5,
+      serviceFee: 2,
+      distanceKm: 11.8,
+      etaMinutes: 28,
+      vehicleType: "bike",
+      paymentMethod: "Mobile Money",
+      deliveryOtp: "4821",
+      riderName: "Kwame Mensah",
+      when: new Date().toISOString(),
+      createdAt: new Date().toISOString(),
+    },
+    {
+      id: "SS-20116",
+      trackingNumber: "SS-20116",
+      pickupAddress: "Kaneshie Market Complex",
+      dropoffAddress: "Adenta Housing Down",
+      route: "Kaneshie → Adenta",
+      status: "Delivered",
+      amount: 35.5,
+      baseFee: 15,
+      distanceFee: 18.5,
+      serviceFee: 2,
+      distanceKm: 9.2,
+      etaMinutes: 24,
+      vehicleType: "bike",
+      paymentMethod: "Mobile Money",
+      riderName: "Yaw Darko",
+      when: new Date(Date.now() - 86400000).toISOString(),
+      createdAt: new Date(Date.now() - 86400000).toISOString(),
+    },
+    {
+      id: "SS-20115",
+      trackingNumber: "SS-20115",
+      pickupAddress: "Dansoman High Street",
+      dropoffAddress: "Airport Residential Area",
+      route: "Dansoman → Airport Res.",
+      status: "Cancelled",
+      amount: 27,
+      baseFee: 15,
+      distanceFee: 10,
+      serviceFee: 2,
+      distanceKm: 6.4,
+      etaMinutes: 19,
+      vehicleType: "bike",
+      paymentMethod: "Mobile Money",
+      when: new Date(Date.now() - 2 * 86400000).toISOString(),
+      createdAt: new Date(Date.now() - 2 * 86400000).toISOString(),
+    },
   ];
 }
 
-export interface WalletTxn {
+export interface CustomerPaymentTxn {
   id: string;
   label: string;
   when: string;
-  amount: number; // negative = debit
+  amount: number;
+  reference?: string;
+  trackingNumber?: string;
+  status?: string;
+  type?: "Delivery payment" | "Refund";
 }
 
-export async function fetchWalletTxns(): Promise<WalletTxn[]> {
-  const res = await apiCall<{ walletBalance: number; transactions: WalletTxn[] }>("/customer/wallet");
-  if (res.ok && Array.isArray(res.data.transactions)) {
-    return res.data.transactions;
+export async function fetchCustomerPayments(): Promise<CustomerPaymentTxn[]> {
+  try {
+    const res = await apiCall<CustomerPaymentTxn[]>("/customer/payments");
+    if (res.ok && Array.isArray(res.data)) {
+      return res.data;
+    }
+  } catch {
+    // Derive directly from customer delivery orders if dedicated /customer/payments endpoint isn't present
   }
 
-  await mockDelay(400);
+  const orders = await fetchCustomerOrders();
+  return orders
+    .filter((o) => Number(o.amount) > 0)
+    .map((o) => ({
+      id: `pay-${o.id}`,
+      label: `${o.status === "Cancelled" ? "Refund / Cancelled" : "Delivery payment"} (${o.route})`,
+      when: o.createdAt || o.when,
+      amount: Number(o.amount) || 0,
+      reference: o.trackingNumber || o.id,
+      trackingNumber: o.trackingNumber || o.id,
+      status: o.status === "Cancelled" ? "Refunded" : "Success",
+      type: o.status === "Cancelled" ? ("Refund" as const) : ("Delivery payment" as const),
+    }));
+}
+
+// ---------------------------------------------------------------------------
+// Promo code catalog, validation & usage tracking
+// ---------------------------------------------------------------------------
+
+export interface PromoCodeRule {
+  code: string;
+  description: string;
+  discountType: "percent" | "fixed";
+  discountValue: number; // percentage (0-100) or fixed GH₵
+  maxDiscount?: number;
+  minOrderAmount?: number;
+  maxUsesPerUser: number;
+  expiresAt: string; // ISO date
+  active: boolean;
+}
+
+export interface PromoValidationResult {
+  valid: boolean;
+  code: string;
+  discountType?: "percent" | "fixed";
+  discountValue?: number;
+  discountAmount: number;
+  finalTotal: number;
+  label?: string;
+  error?: string;
+}
+
+const PROMO_CODES_STORAGE_KEY = "swiftsend_promo_codes_v1";
+const PROMO_USAGE_STORAGE_KEY = "swiftsend_promo_usage_v1";
+
+function defaultPromoCatalog(): PromoCodeRule[] {
+  const oneYearFromNow = new Date(Date.now() + 365 * 86400000).toISOString();
+  const expiredDate = new Date(Date.now() - 14 * 86400000).toISOString();
   return [
-    { id: "t1", label: "Delivery payment", when: new Date().toISOString(), amount: -46.5 },
-    { id: "t2", label: "Paystack MoMo Top-up", when: new Date().toISOString(), amount: 150 },
-    { id: "t3", label: "Delivery payment", when: new Date().toISOString(), amount: -27 },
+    {
+      code: "SWIFT20",
+      description: "20% off your delivery fare",
+      discountType: "percent",
+      discountValue: 20,
+      maxDiscount: 30,
+      minOrderAmount: 10,
+      maxUsesPerUser: 3,
+      expiresAt: oneYearFromNow,
+      active: true,
+    },
+    {
+      code: "WELCOME10",
+      description: "GH₵ 10 off your first delivery",
+      discountType: "fixed",
+      discountValue: 10,
+      minOrderAmount: 15,
+      maxUsesPerUser: 1,
+      expiresAt: oneYearFromNow,
+      active: true,
+    },
+    {
+      code: "SAVE5",
+      description: "GH₵ 5 instant delivery discount",
+      discountType: "fixed",
+      discountValue: 5,
+      minOrderAmount: 10,
+      maxUsesPerUser: 5,
+      expiresAt: oneYearFromNow,
+      active: true,
+    },
+    {
+      code: "EXPIRED20",
+      description: "Seasonal promo (expired)",
+      discountType: "percent",
+      discountValue: 20,
+      maxUsesPerUser: 1,
+      expiresAt: expiredDate,
+      active: true,
+    },
   ];
 }
 
-export async function initializePaystackTopup(
-  amount: number
-): Promise<{ authorization_url: string; reference: string }> {
-  const res = await apiCall<{ authorization_url: string; reference: string }>(
-    "/payments/wallet/topup/initialize",
-    {
-      method: "POST",
-      body: JSON.stringify({ amount }),
+function loadPromoCatalog(): PromoCodeRule[] {
+  if (typeof window === "undefined") return defaultPromoCatalog();
+  try {
+    const raw = localStorage.getItem(PROMO_CODES_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as PromoCodeRule[];
+      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
     }
-  );
-  if (res.ok) {
-    return res.data;
+  } catch {
+    // ignore storage errors
   }
-  const ref = `ss_topup_${Date.now()}`;
+  const seed = defaultPromoCatalog();
+  try {
+    localStorage.setItem(PROMO_CODES_STORAGE_KEY, JSON.stringify(seed));
+  } catch {
+    // ignore
+  }
+  return seed;
+}
+
+function savePromoCatalog(codes: PromoCodeRule[]) {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem(PROMO_CODES_STORAGE_KEY, JSON.stringify(codes));
+  } catch {
+    // ignore
+  }
+}
+
+function getPromoUsageMap(): Record<string, Record<string, number>> {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = localStorage.getItem(PROMO_USAGE_STORAGE_KEY);
+    return raw ? (JSON.parse(raw) as Record<string, Record<string, number>>) : {};
+  } catch {
+    return {};
+  }
+}
+
+export function getUserPromoUsageCount(code: string, userId = "guest"): number {
+  const usage = getPromoUsageMap();
+  return usage[userId]?.[code.trim().toUpperCase()] ?? 0;
+}
+
+export function markPromoCodeUsed(code: string, userId = "guest"): void {
+  const normalized = code.trim().toUpperCase();
+  if (!normalized || typeof window === "undefined") return;
+  const usage = getPromoUsageMap();
+  const userUsage = usage[userId] ?? {};
+  userUsage[normalized] = (userUsage[normalized] ?? 0) + 1;
+  usage[userId] = userUsage;
+  try {
+    localStorage.setItem(PROMO_USAGE_STORAGE_KEY, JSON.stringify(usage));
+  } catch {
+    // ignore
+  }
+}
+
+export async function fetchPromoCodes(): Promise<PromoCodeRule[]> {
+  try {
+    const res = await apiCall<PromoCodeRule[]>("/admin/promo-codes");
+    if (res.ok && Array.isArray(res.data)) {
+      savePromoCatalog(res.data);
+      return res.data;
+    }
+  } catch {
+    // Backend may not implement /admin/promo-codes yet; use persisted local catalog
+  }
+  return loadPromoCatalog();
+}
+
+export async function createPromoCode(rule: PromoCodeRule): Promise<PromoCodeRule[]> {
+  const normalized: PromoCodeRule = { ...rule, code: rule.code.trim().toUpperCase() };
+  try {
+    await apiCall("/admin/promo-codes", {
+      method: "POST",
+      body: JSON.stringify(normalized),
+    });
+  } catch {
+    // Persist locally if endpoint is unavailable
+  }
+  const existing = loadPromoCatalog().filter((p) => p.code !== normalized.code);
+  const next = [normalized, ...existing];
+  savePromoCatalog(next);
+  return next;
+}
+
+export async function deletePromoCode(code: string): Promise<PromoCodeRule[]> {
+  const normalized = code.trim().toUpperCase();
+  try {
+    await apiCall(`/admin/promo-codes/${encodeURIComponent(normalized)}`, { method: "DELETE" });
+  } catch {
+    // ignore
+  }
+  const next = loadPromoCatalog().filter((p) => p.code !== normalized);
+  savePromoCatalog(next);
+  return next;
+}
+
+export async function validatePromoCode(
+  rawCode: string,
+  subtotal: number,
+  userId = "guest"
+): Promise<PromoValidationResult> {
+  const code = rawCode.trim().toUpperCase();
+  if (!code) {
+    return { valid: false, code: "", discountAmount: 0, finalTotal: subtotal, error: "Please enter a promo code." };
+  }
+
+  // Try backend validation endpoint first when available
+  try {
+    const res = await apiCall<PromoValidationResult>("/promo-codes/validate", {
+      method: "POST",
+      body: JSON.stringify({ code, subtotal }),
+    });
+    if (res.ok && res.data) {
+      return res.data;
+    }
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "";
+    // If backend explicitly rejected the code (400/409/422), surface its validation message.
+    // Only fall through to local catalog on 404/501 (route not implemented) or network failure.
+    if (msg && !/\((404|501)\)/.test(msg) && !/unreachable|failed to fetch/i.test(msg)) {
+      return { valid: false, code, discountAmount: 0, finalTotal: subtotal, error: msg };
+    }
+  }
+
+  await mockDelay(250);
+  const catalog = loadPromoCatalog();
+  const promo = catalog.find((p) => p.code.toUpperCase() === code);
+
+  if (!promo || !promo.active) {
+    return {
+      valid: false,
+      code,
+      discountAmount: 0,
+      finalTotal: subtotal,
+      error: "Invalid promo code. Please check the code and try again.",
+    };
+  }
+
+  if (promo.expiresAt && new Date(promo.expiresAt).getTime() <= Date.now()) {
+    return {
+      valid: false,
+      code,
+      discountAmount: 0,
+      finalTotal: subtotal,
+      error: `Promo code ${code} has expired.`,
+    };
+  }
+
+  const usedCount = getUserPromoUsageCount(code, userId);
+  if (promo.maxUsesPerUser > 0 && usedCount >= promo.maxUsesPerUser) {
+    return {
+      valid: false,
+      code,
+      discountAmount: 0,
+      finalTotal: subtotal,
+      error: `Promo code ${code} has already been used the maximum number of times.`,
+    };
+  }
+
+  if (promo.minOrderAmount && subtotal < promo.minOrderAmount) {
+    return {
+      valid: false,
+      code,
+      discountAmount: 0,
+      finalTotal: subtotal,
+      error: `Minimum order of GH₵ ${promo.minOrderAmount.toFixed(2)} required for ${code}.`,
+    };
+  }
+
+  let discountAmount =
+    promo.discountType === "percent"
+      ? (subtotal * promo.discountValue) / 100
+      : promo.discountValue;
+
+  if (promo.maxDiscount && discountAmount > promo.maxDiscount) {
+    discountAmount = promo.maxDiscount;
+  }
+  discountAmount = Math.min(subtotal, Math.round(discountAmount * 100) / 100);
+  const finalTotal = Math.max(0, Math.round((subtotal - discountAmount) * 100) / 100);
+
   return {
-    authorization_url: `/customer/wallet?reference=${ref}&status=success`,
-    reference: ref,
+    valid: true,
+    code: promo.code,
+    discountType: promo.discountType,
+    discountValue: promo.discountValue,
+    discountAmount,
+    finalTotal,
+    label:
+      promo.discountType === "percent"
+        ? `${promo.discountValue}% off (${promo.code})`
+        : `GH₵ ${promo.discountValue.toFixed(2)} off (${promo.code})`,
   };
 }
 
@@ -823,14 +1259,14 @@ export async function initializeDeliveryPayment(
 
 export async function verifyPaystackPayment(
   reference: string
-): Promise<{ verified: boolean; walletBalance?: number }> {
-  const res = await apiCall<{ verified: boolean; walletBalance?: number }>(
+): Promise<{ verified: boolean }> {
+  const res = await apiCall<{ verified: boolean }>(
     `/payments/verify/${encodeURIComponent(reference)}`
   );
   if (res.ok) {
     return res.data;
   }
-  return { verified: true, walletBalance: 264.3 };
+  return { verified: true };
 }
 
 // ---------------------------------------------------------------------------
@@ -1126,47 +1562,246 @@ export async function requestRiderWithdrawal(
 // Admin data
 // ---------------------------------------------------------------------------
 
-export async function fetchAdminOverview() {
-  const res = await apiCall<{
-    kpis?: {
-      totalRevenue: number;
-      activeDeliveries: number;
-      totalDeliveries: number;
-      totalRiders: number;
-      totalCustomers: number;
-    };
-  }>("/admin/overview");
-  if (res.ok && res.data.kpis) {
-    return {
-      totalUsers: res.data.kpis.totalCustomers,
-      totalRiders: res.data.kpis.totalRiders,
-      activeDeliveries: res.data.kpis.activeDeliveries,
-      completedToday: res.data.kpis.totalDeliveries,
-      revenueToday: res.data.kpis.totalRevenue,
-      dailyDeliveries: [40, 55, 48, 70, 60, 85, 95],
-      locationShare: [
-        { label: "East Legon", pct: 40, color: "#16A34A" },
-        { label: "Adenta", pct: 25, color: "#F5B700" },
-        { label: "Dansoman", pct: 20, color: "#2563EB" },
-        { label: "Other", pct: 15, color: "#9CA3AF" },
-      ],
-    };
+export interface AdminOverviewData {
+  totalUsers: number;
+  totalRiders: number;
+  activeDeliveries: number;
+  completedDeliveries: number;
+  completedToday: number;
+  swiftSendRevenue: number;
+  deliveryRevenue: number;
+  swiftSendRevenueToday: number;
+  deliveryRevenueToday: number;
+  revenueToday: number;
+  totalRefunds: number;
+  totalRiderPayouts: number;
+  successfulTxCount: number;
+  dailyDeliveries: number[];
+  dailySeries: Array<{ label: string; count: number; deliveryRevenue: number; swiftSendRevenue: number }>;
+  locationShare: Array<{ label: string; count: number; pct: number; color: string }>;
+  statusBreakdown: Array<{ label: AdminDeliveryStatus; count: number; color: string }>;
+}
+
+function roundCedis(n: number): number {
+  return Math.round(n * 100) / 100;
+}
+
+function isSameLocalDay(iso?: string, ref = new Date()): boolean {
+  if (!iso) return false;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return false;
+  return (
+    d.getFullYear() === ref.getFullYear() &&
+    d.getMonth() === ref.getMonth() &&
+    d.getDate() === ref.getDate()
+  );
+}
+
+function computePlatformShareForDeliveryAmount(
+  amount: number,
+  settings: PlatformSettings,
+  explicitPlatformFee?: number
+): number {
+  if (typeof explicitPlatformFee === "number" && Number.isFinite(explicitPlatformFee)) {
+    return roundCedis(Math.max(0, explicitPlatformFee));
+  }
+  if (amount <= 0) return 0;
+  const serviceFee = Math.min(amount, Math.max(0, settings.serviceFee ?? 2));
+  const deliveryFee = Math.max(0, amount - serviceFee);
+  const riderPct = Math.min(100, Math.max(0, settings.riderCommissionPercent ?? 80));
+  const riderPayout = roundCedis((deliveryFee * riderPct) / 100);
+  return roundCedis(Math.max(0, amount - riderPayout));
+}
+
+export async function fetchAdminOverview(): Promise<AdminOverviewData> {
+  const [overviewRes, payments, deliveries, settings] = await Promise.all([
+    apiCall<{
+      kpis?: {
+        totalRevenue?: number;
+        swiftSendRevenue?: number;
+        platformRevenue?: number;
+        deliveryRevenue?: number;
+        activeDeliveries?: number;
+        totalDeliveries?: number;
+        completedDeliveries?: number;
+        totalRiders?: number;
+        totalCustomers?: number;
+      };
+    }>("/admin/overview").catch(() => ({ ok: false as const })),
+    fetchAdminPayments(),
+    fetchAdminDeliveries(),
+    getPlatformSettings(),
+  ]);
+
+  const deliveryFeeByTracking = new Map<string, number>();
+  const deliveryFeeById = new Map<string, number>();
+  deliveries.forEach((d) => {
+    if (typeof d.platformFee === "number") {
+      if (d.trackingNumber) deliveryFeeByTracking.set(d.trackingNumber, d.platformFee);
+      deliveryFeeById.set(d.id, d.platformFee);
+    }
+  });
+
+  const successfulDeliveryTxns = payments.filter(
+    (p) => p.type === "Delivery payment" && p.status === "Success"
+  );
+  const refundTxns = payments.filter(
+    (p) => p.type === "Refund" && (p.status === "Success" || p.status === "Pending")
+  );
+  const riderPayoutTxns = payments.filter(
+    (p) => p.type === "Rider payout" && (p.status === "Success" || p.status === "Processing")
+  );
+
+  let calculatedDeliveryRevenue = 0;
+  let calculatedSwiftSendRevenue = 0;
+  let deliveryRevenueToday = 0;
+  let swiftSendRevenueToday = 0;
+  const now = new Date();
+
+  for (const txn of successfulDeliveryTxns) {
+    const linkedPlatformFee =
+      txn.platformFee ??
+      (txn.trackingNumber ? deliveryFeeByTracking.get(txn.trackingNumber) : undefined) ??
+      (txn.deliveryId ? deliveryFeeById.get(txn.deliveryId) : undefined);
+
+    const platformShare = computePlatformShareForDeliveryAmount(txn.amount, settings, linkedPlatformFee);
+    calculatedDeliveryRevenue += txn.amount;
+    calculatedSwiftSendRevenue += platformShare;
+
+    if (isSameLocalDay(txn.createdAt, now)) {
+      deliveryRevenueToday += txn.amount;
+      swiftSendRevenueToday += platformShare;
+    }
   }
 
-  await mockDelay(600);
+  calculatedDeliveryRevenue = roundCedis(calculatedDeliveryRevenue);
+  calculatedSwiftSendRevenue = roundCedis(calculatedSwiftSendRevenue);
+  deliveryRevenueToday = roundCedis(deliveryRevenueToday);
+  swiftSendRevenueToday = roundCedis(swiftSendRevenueToday);
+
+  const totalRefunds = roundCedis(refundTxns.reduce((sum, p) => sum + (p.amount || 0), 0));
+  const totalRiderPayouts = roundCedis(riderPayoutTxns.reduce((sum, p) => sum + (p.amount || 0), 0));
+
+  const kpis = overviewRes.ok ? overviewRes.data?.kpis : undefined;
+  const deliveryRevenue =
+    typeof kpis?.deliveryRevenue === "number" ? roundCedis(kpis.deliveryRevenue) : calculatedDeliveryRevenue;
+  const swiftSendRevenue =
+    typeof kpis?.swiftSendRevenue === "number"
+      ? roundCedis(kpis.swiftSendRevenue)
+      : typeof kpis?.platformRevenue === "number"
+      ? roundCedis(kpis.platformRevenue)
+      : calculatedSwiftSendRevenue;
+
+  // Build last-7-days chart strictly from real delivery & payment timestamps
+  const dayBuckets: Array<{ label: string; key: string; count: number; deliveryRevenue: number; swiftSendRevenue: number }> = [];
+  for (let offset = 6; offset >= 0; offset--) {
+    const d = new Date(now);
+    d.setDate(now.getDate() - offset);
+    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    const label = d.toLocaleDateString("en-GB", { weekday: "short" });
+    dayBuckets.push({ label, key, count: 0, deliveryRevenue: 0, swiftSendRevenue: 0 });
+  }
+  const bucketMap = new Map(dayBuckets.map((b) => [b.key, b]));
+
+  for (const del of deliveries) {
+    if (!del.createdAt) continue;
+    const d = new Date(del.createdAt);
+    if (Number.isNaN(d.getTime())) continue;
+    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    const bucket = bucketMap.get(key);
+    if (bucket) bucket.count += 1;
+  }
+
+  for (const txn of successfulDeliveryTxns) {
+    if (!txn.createdAt) continue;
+    const d = new Date(txn.createdAt);
+    if (Number.isNaN(d.getTime())) continue;
+    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    const bucket = bucketMap.get(key);
+    if (bucket) {
+      bucket.deliveryRevenue = roundCedis(bucket.deliveryRevenue + txn.amount);
+      bucket.swiftSendRevenue = roundCedis(
+        bucket.swiftSendRevenue + computePlatformShareForDeliveryAmount(txn.amount, settings, txn.platformFee)
+      );
+    }
+  }
+
+  // Location share strictly from real dropoff areas
+  const areaCounts = new Map<string, number>();
+  for (const del of deliveries) {
+    const dest = (del.dropoffAddress || del.route.split("→")[1] || "").split(",")[0].trim();
+    if (!dest) continue;
+    areaCounts.set(dest, (areaCounts.get(dest) ?? 0) + 1);
+  }
+  const sortedAreas = [...areaCounts.entries()].sort((a, b) => b[1] - a[1]);
+  const totalAreas = deliveries.length || 1;
+  const palette = ["#16A34A", "#14181B", "#2563EB", "#9CA3AF"];
+  const topThree = sortedAreas.slice(0, 3).map(([label, count], idx) => ({
+    label,
+    count,
+    pct: Math.round((count / totalAreas) * 100),
+    color: palette[idx],
+  }));
+  const otherCount = sortedAreas.slice(3).reduce((sum, [, c]) => sum + c, 0);
+  const locationShare =
+    otherCount > 0
+      ? [
+          ...topThree,
+          {
+            label: "Other",
+            count: otherCount,
+            pct: Math.max(1, 100 - topThree.reduce((s, a) => s + a.pct, 0)),
+            color: palette[3],
+          },
+        ]
+      : topThree;
+
+  const statusCountsMap: Record<AdminDeliveryStatus, number> = {
+    Delivered: 0,
+    "In transit": 0,
+    Arriving: 0,
+    Pending: 0,
+    Cancelled: 0,
+  };
+  for (const del of deliveries) {
+    statusCountsMap[del.status] = (statusCountsMap[del.status] ?? 0) + 1;
+  }
+  const statusBreakdown: AdminOverviewData["statusBreakdown"] = [
+    { label: "Delivered", count: statusCountsMap.Delivered, color: "#16A34A" },
+    { label: "In transit", count: statusCountsMap["In transit"], color: "#2563EB" },
+    { label: "Arriving", count: statusCountsMap.Arriving, color: "#7C3AED" },
+    { label: "Pending", count: statusCountsMap.Pending, color: "#F5B700" },
+    { label: "Cancelled", count: statusCountsMap.Cancelled, color: "#E11D2E" },
+  ];
+
+  const completedDeliveries =
+    kpis?.completedDeliveries ??
+    deliveries.filter((d) => d.status === "Delivered").length;
+  const activeDeliveries =
+    kpis?.activeDeliveries ??
+    deliveries.filter((d) => d.status === "Pending" || d.status === "Arriving" || d.status === "In transit").length;
+  const completedToday = deliveries.filter(
+    (d) => d.status === "Delivered" && isSameLocalDay(d.createdAt, now)
+  ).length;
+
   return {
-    totalUsers: 42180,
-    totalRiders: 3640,
-    activeDeliveries: 228,
-    completedToday: 1904,
-    revenueToday: 89400,
-    dailyDeliveries: [40, 55, 48, 70, 60, 85, 95],
-    locationShare: [
-      { label: "East Legon", pct: 40, color: "#16A34A" },
-      { label: "Adenta", pct: 25, color: "#F5B700" },
-      { label: "Dansoman", pct: 20, color: "#2563EB" },
-      { label: "Other", pct: 15, color: "#9CA3AF" },
-    ],
+    totalUsers: kpis?.totalCustomers ?? adminUsersDb.length,
+    totalRiders: kpis?.totalRiders ?? riderDb.length,
+    activeDeliveries,
+    completedDeliveries: kpis?.totalDeliveries ?? completedDeliveries,
+    completedToday,
+    swiftSendRevenue,
+    deliveryRevenue,
+    swiftSendRevenueToday,
+    deliveryRevenueToday,
+    revenueToday: deliveryRevenue,
+    totalRefunds,
+    totalRiderPayouts,
+    successfulTxCount: successfulDeliveryTxns.length,
+    dailyDeliveries: dayBuckets.map((b) => b.count),
+    dailySeries: dayBuckets,
+    locationShare,
+    statusBreakdown,
   };
 }
 
@@ -1430,16 +2065,60 @@ export type AdminDeliveryStatus = "Pending" | "Arriving" | "In transit" | "Deliv
 
 export interface AdminDeliveryRow {
   id: string;
+  trackingNumber: string;
+  customerName: string;
+  customerPhone: string;
   route: string;
+  pickupAddress?: string;
+  dropoffAddress?: string;
   rider: string;
   status: AdminDeliveryStatus;
   amount: number;
+  platformFee?: number;
+  riderPayout?: number;
+  createdAt?: string;
 }
 
 let adminDeliveriesDb: AdminDeliveryRow[] = [
-  { id: "SS-20117", route: "Osu → East Legon", rider: "Kwame M.", status: "In transit", amount: 46.5 },
-  { id: "SS-20116", route: "Kaneshie → Adenta", rider: "Yaw Darko", status: "Arriving", amount: 52 },
-  { id: "SS-20115", route: "Dansoman → Airport Res.", rider: "—", status: "Pending", amount: 27 },
+  {
+    id: "SS-20117",
+    trackingNumber: "SS-20117",
+    customerName: "Ama Owusu",
+    customerPhone: "+233 24 812 5567",
+    route: "Osu → East Legon",
+    pickupAddress: "12 Oxford Street, Osu",
+    dropoffAddress: "Plot 9 Boundary Road, East Legon",
+    rider: "Kwame M.",
+    status: "In transit",
+    amount: 46.5,
+    createdAt: new Date().toISOString(),
+  },
+  {
+    id: "SS-20116",
+    trackingNumber: "SS-20116",
+    customerName: "Kofi Asante",
+    customerPhone: "+233 20 118 4423",
+    route: "Kaneshie → Adenta",
+    pickupAddress: "Kaneshie Market Complex",
+    dropoffAddress: "Adenta Housing Down",
+    rider: "Yaw Darko",
+    status: "Delivered",
+    amount: 52,
+    createdAt: new Date(Date.now() - 86400000).toISOString(),
+  },
+  {
+    id: "SS-20115",
+    trackingNumber: "SS-20115",
+    customerName: "Efua Boateng",
+    customerPhone: "+233 26 774 9931",
+    route: "Dansoman → Airport Res.",
+    pickupAddress: "Dansoman High Street",
+    dropoffAddress: "Airport Residential Area",
+    rider: "—",
+    status: "Pending",
+    amount: 27,
+    createdAt: new Date(Date.now() - 2 * 86400000).toISOString(),
+  },
 ];
 
 function mapBackendDeliveryStatus(status: string): AdminDeliveryStatus {
@@ -1462,31 +2141,54 @@ export async function fetchAdminDeliveries(): Promise<AdminDeliveryRow[]> {
   const res = await apiCall<
     Array<{
       id: string;
+      trackingNumber?: string;
+      tracking_number?: string;
+      customerName?: string;
+      customerPhone?: string;
+      customer?: { fullName?: string; name?: string; phone?: string } | null;
       pickupAddress: string;
       dropoffAddress: string;
-      rider?: { name: string } | null;
+      riderName?: string;
+      rider?: { name?: string; fullName?: string } | null;
       status: string;
       totalFee: number;
+      platformFee?: number;
+      riderPayout?: number;
+      createdAt?: string;
     }>
   >("/admin/deliveries");
   if (res.ok) {
     adminDeliveriesDb = res.data.map((d) => ({
       id: d.id,
-      route: `${d.pickupAddress.split(",")[0]} → ${d.dropoffAddress.split(",")[0]}`,
-      rider: d.rider?.name || "—",
+      trackingNumber: d.trackingNumber || d.tracking_number || d.id,
+      customerName: d.customerName || d.customer?.fullName || d.customer?.name || "—",
+      customerPhone: d.customerPhone || d.customer?.phone || "—",
+      route: `${(d.pickupAddress || "").split(",")[0]} → ${(d.dropoffAddress || "").split(",")[0]}`,
+      pickupAddress: d.pickupAddress,
+      dropoffAddress: d.dropoffAddress,
+      rider: d.riderName || d.rider?.fullName || d.rider?.name || "—",
       status: mapBackendDeliveryStatus(d.status),
       amount: d.totalFee,
+      platformFee: d.platformFee,
+      riderPayout: d.riderPayout,
+      createdAt: d.createdAt,
     }));
     return [...adminDeliveriesDb];
   }
 
-  await mockDelay(500);
+  await mockDelay(350);
   return [...adminDeliveriesDb];
 }
 
-export async function createAdminDelivery(input: Omit<AdminDeliveryRow, "id">): Promise<AdminDeliveryRow> {
-  await mockDelay(500);
-  const row: AdminDeliveryRow = { ...input, id: `SS-${20100 + adminDeliveriesDb.length + 10}` };
+export async function createAdminDelivery(input: Omit<AdminDeliveryRow, "id" | "trackingNumber"> & { trackingNumber?: string }): Promise<AdminDeliveryRow> {
+  await mockDelay(400);
+  const trackingNumber = input.trackingNumber || `SS-${20100 + adminDeliveriesDb.length + 10}`;
+  const row: AdminDeliveryRow = {
+    ...input,
+    id: trackingNumber,
+    trackingNumber,
+    createdAt: input.createdAt ?? new Date().toISOString(),
+  };
   adminDeliveriesDb = [row, ...adminDeliveriesDb];
   return row;
 }
@@ -1529,13 +2231,17 @@ export type PaymentType = "Delivery payment" | "Rider payout" | "Refund";
 
 export interface AdminPaymentRow {
   id: string;
-  reference?: string;
+  reference: string;
+  trackingNumber?: string;
+  deliveryId?: string | null;
+  transactionRef?: string | null;
   withdrawalId?: string;
   user: string;
   type: PaymentType;
   amount: number;
   fee?: number;
   netAmount?: number;
+  platformFee?: number;
   destination?: string | null;
   failureReason?: string | null;
   status: PaymentStatus;
@@ -1543,9 +2249,52 @@ export interface AdminPaymentRow {
 }
 
 let adminPaymentsDb: AdminPaymentRow[] = [
-  { id: "TXN-88213", reference: "TXN-88213", user: "Ama Owusu", type: "Delivery payment", amount: 46.5, status: "Success" },
-  { id: "TXN-88212", reference: "TXN-88212", user: "Kwame Mensah", type: "Rider payout", amount: 980, status: "Processing" },
-  { id: "TXN-88211", reference: "TXN-88211", user: "Efua Boateng", type: "Refund", amount: 27, status: "Pending" },
+  {
+    id: "TXN-88213",
+    reference: "SS-20117",
+    trackingNumber: "SS-20117",
+    deliveryId: "SS-20117",
+    transactionRef: "PSK-88213",
+    user: "Ama Owusu",
+    type: "Delivery payment",
+    amount: 46.5,
+    status: "Success",
+    createdAt: new Date().toISOString(),
+  },
+  {
+    id: "TXN-88214",
+    reference: "SS-20116",
+    trackingNumber: "SS-20116",
+    deliveryId: "SS-20116",
+    transactionRef: "PSK-88214",
+    user: "Kofi Asante",
+    type: "Delivery payment",
+    amount: 52,
+    status: "Success",
+    createdAt: new Date(Date.now() - 86400000).toISOString(),
+  },
+  {
+    id: "TXN-88212",
+    reference: "WDR-88212",
+    transactionRef: "WDR-88212",
+    user: "Kwame Mensah",
+    type: "Rider payout",
+    amount: 980,
+    status: "Processing",
+    createdAt: new Date(Date.now() - 86400000).toISOString(),
+  },
+  {
+    id: "TXN-88211",
+    reference: "SS-20115",
+    trackingNumber: "SS-20115",
+    deliveryId: "SS-20115",
+    transactionRef: "PSK-88211",
+    user: "Efua Boateng",
+    type: "Refund",
+    amount: 27,
+    status: "Pending",
+    createdAt: new Date(Date.now() - 2 * 86400000).toISOString(),
+  },
 ];
 
 function mapAdminPaymentStatus(rawStatus: string): PaymentStatus {
@@ -1567,21 +2316,50 @@ export async function fetchAdminPayments(): Promise<AdminPaymentRow[]> {
       amount: number;
       fee?: number;
       netAmount?: number;
+      platformFee?: number;
       destination?: string | null;
       failureReason?: string | null;
       status: string;
       transactionRef?: string | null;
       trackingNumber?: string;
       deliveryId?: string | null;
+      delivery?: { id?: string; trackingNumber?: string } | null;
       createdAt?: string;
     }>
   >("/admin/payments");
   if (res.ok) {
+    // If any delivery payment lacks trackingNumber directly on the payment payload,
+    // cross-reference /admin/deliveries by deliveryId so every delivery payment links via tracking number.
+    const needsDeliveryLookup = res.data.some(
+      (p) => p.purpose !== "rider_payout" && p.deliveryId && !p.trackingNumber && !p.delivery?.trackingNumber
+    );
+    const trackingByDeliveryId = new Map<string, string>();
+    if (needsDeliveryLookup) {
+      try {
+        const deliveries = await fetchAdminDeliveries();
+        deliveries.forEach((d) => {
+          trackingByDeliveryId.set(d.id, d.trackingNumber);
+        });
+      } catch {
+        // ignore
+      }
+    }
+
     adminPaymentsDb = res.data.map((p) => {
       const isRiderPayout = p.purpose === "rider_payout";
+      const resolvedTracking =
+        p.trackingNumber ||
+        p.delivery?.trackingNumber ||
+        (p.deliveryId ? trackingByDeliveryId.get(p.deliveryId) : undefined);
+
       return {
         id: p.id,
-        reference: p.transactionRef || p.trackingNumber || p.id.slice(0, 10),
+        reference: isRiderPayout
+          ? p.transactionRef || p.id.slice(0, 10)
+          : resolvedTracking || p.transactionRef || p.id.slice(0, 10),
+        trackingNumber: resolvedTracking,
+        deliveryId: p.deliveryId ?? p.delivery?.id ?? null,
+        transactionRef: p.transactionRef ?? null,
         withdrawalId: isRiderPayout ? p.withdrawalId || p.id : undefined,
         user: isRiderPayout ? p.riderName || p.customerName : p.customerName,
         type: isRiderPayout
@@ -1592,6 +2370,7 @@ export async function fetchAdminPayments(): Promise<AdminPaymentRow[]> {
         amount: p.amount,
         fee: p.fee,
         netAmount: p.netAmount,
+        platformFee: p.platformFee,
         destination: p.destination ?? null,
         failureReason: p.failureReason ?? null,
         status: mapAdminPaymentStatus(p.status),
@@ -1601,7 +2380,7 @@ export async function fetchAdminPayments(): Promise<AdminPaymentRow[]> {
     return [...adminPaymentsDb];
   }
 
-  await mockDelay(500);
+  await mockDelay(350);
   return [...adminPaymentsDb];
 }
 
@@ -1696,35 +2475,296 @@ export async function removeAdmin(id: string): Promise<void> {
 }
 
 export async function fetchAdminReports() {
-  const res = await apiCall<{
-    topRiders?: Array<{ name: string; trips: number }>;
-  }>("/admin/reports");
-  if (res.ok && res.data.topRiders) {
-    return {
-      revenueTrend: [30, 45, 40, 60, 72, 90],
-      topRiders: res.data.topRiders.map((r) => ({ name: r.name, amount: r.trips * 35 })),
-      topCustomers: [
-        { name: "Ama Owusu", deliveries: 28 },
-        { name: "Kofi Asante", deliveries: 19 },
-        { name: "Kwabena Appiah", deliveries: 15 },
-      ],
-    };
+  const [reportsRes, payments, deliveries, settings] = await Promise.all([
+    apiCall<{
+      topRiders?: Array<{ name: string; trips: number; earnings?: number }>;
+      topCustomers?: Array<{ name: string; deliveries: number }>;
+    }>("/admin/reports").catch(() => ({ ok: false as const })),
+    fetchAdminPayments(),
+    fetchAdminDeliveries(),
+    getPlatformSettings(),
+  ]);
+
+  // Build 6-month revenue series from actual transaction records
+  const now = new Date();
+  const months: Array<{ key: string; label: string; deliveryRevenue: number; swiftSendRevenue: number }> = [];
+  for (let i = 5; i >= 0; i--) {
+    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    months.push({
+      key: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`,
+      label: d.toLocaleDateString("en-GB", { month: "short" }),
+      deliveryRevenue: 0,
+      swiftSendRevenue: 0,
+    });
+  }
+  const monthMap = new Map(months.map((m) => [m.key, m]));
+  for (const p of payments) {
+    if (p.type !== "Delivery payment" || p.status !== "Success" || !p.createdAt) continue;
+    const d = new Date(p.createdAt);
+    if (Number.isNaN(d.getTime())) continue;
+    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+    const bucket = monthMap.get(key);
+    if (bucket) {
+      bucket.deliveryRevenue = roundCedis(bucket.deliveryRevenue + p.amount);
+      bucket.swiftSendRevenue = roundCedis(
+        bucket.swiftSendRevenue + computePlatformShareForDeliveryAmount(p.amount, settings, p.platformFee)
+      );
+    }
   }
 
-  await mockDelay(500);
+  // Compute top customers strictly from actual delivery records
+  const customerCounts = new Map<string, number>();
+  for (const del of deliveries) {
+    if (!del.customerName || del.customerName === "—") continue;
+    customerCounts.set(del.customerName, (customerCounts.get(del.customerName) ?? 0) + 1);
+  }
+  const derivedTopCustomers = [...customerCounts.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 5)
+    .map(([name, count]) => ({ name, deliveries: count }));
+
+  // Compute top riders from backend reports or actual deliveries
+  const riderTotals = new Map<string, number>();
+  for (const del of deliveries) {
+    if (!del.rider || del.rider === "—" || del.status === "Cancelled") continue;
+    riderTotals.set(del.rider, roundCedis((riderTotals.get(del.rider) ?? 0) + del.amount));
+  }
+  const derivedTopRiders = [...riderTotals.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 5)
+    .map(([name, amount]) => ({ name, amount }));
+
+  const backendTopRiders =
+    reportsRes.ok && Array.isArray(reportsRes.data.topRiders)
+      ? reportsRes.data.topRiders.map((r) => ({
+          name: r.name,
+          amount: typeof r.earnings === "number" ? r.earnings : r.trips * 35,
+        }))
+      : derivedTopRiders;
+
+  const backendTopCustomers =
+    reportsRes.ok && Array.isArray(reportsRes.data.topCustomers)
+      ? reportsRes.data.topCustomers
+      : derivedTopCustomers;
+
   return {
-    revenueTrend: [30, 45, 40, 60, 72, 90],
-    topRiders: [
-      { name: "Kwame Mensah", amount: 6120 },
-      { name: "Abena Sarpong", amount: 5480 },
-      { name: "Yaw Darko", amount: 4910 },
-    ],
-    topCustomers: [
-      { name: "Ama Owusu", deliveries: 28 },
-      { name: "Kofi Asante", deliveries: 19 },
-      { name: "Kwabena Appiah", deliveries: 15 },
-    ],
+    revenueTrend: months.map((m) => m.deliveryRevenue),
+    monthlySeries: months,
+    topRiders: backendTopRiders,
+    topCustomers: backendTopCustomers,
   };
+}
+
+export type AdminNotificationSource = "customer" | "rider";
+export type AdminNotificationCategory =
+  | "delivery"
+  | "payment"
+  | "payout"
+  | "rider_approval"
+  | "document"
+  | "user";
+export type AdminNotificationSeverity = "info" | "success" | "warning" | "urgent";
+
+export interface AdminNotificationItem {
+  id: string;
+  source: AdminNotificationSource;
+  category: AdminNotificationCategory;
+  severity: AdminNotificationSeverity;
+  title: string;
+  message: string;
+  createdAt: string;
+  linkTo: string;
+}
+
+export async function fetchAdminNotifications(): Promise<AdminNotificationItem[]> {
+  const [backendRes, deliveries, payments, riders, users] = await Promise.all([
+    apiCall<AdminNotificationItem[]>("/admin/notifications").catch(() => ({ ok: false as const })),
+    fetchAdminDeliveries(),
+    fetchAdminPayments(),
+    fetchAdminRiders(),
+    fetchAdminUsers(),
+  ]);
+
+  const items: AdminNotificationItem[] = [];
+  const seen = new Set<string>();
+  const push = (item: AdminNotificationItem) => {
+    if (seen.has(item.id)) return;
+    seen.add(item.id);
+    items.push(item);
+  };
+
+  if (backendRes.ok && Array.isArray(backendRes.data)) {
+    backendRes.data.forEach((n) => push(n));
+  }
+
+  // Customer & Rider delivery activity
+  for (const d of deliveries) {
+    const when = d.createdAt || new Date().toISOString();
+    if (d.status === "Pending") {
+      push({
+        id: `del-pending-${d.id}`,
+        source: "customer",
+        category: "delivery",
+        severity: "warning",
+        title: `New Customer Delivery Request (${d.trackingNumber})`,
+        message: `${d.customerName} (${d.customerPhone}) · ${d.route} · GH₵ ${d.amount.toFixed(2)}`,
+        createdAt: when,
+        linkTo: `/admin/deliveries?tracking=${encodeURIComponent(d.trackingNumber)}`,
+      });
+    } else if (d.status === "Cancelled") {
+      push({
+        id: `del-cancel-${d.id}`,
+        source: "customer",
+        category: "delivery",
+        severity: "urgent",
+        title: `Delivery Cancelled (${d.trackingNumber})`,
+        message: `${d.customerName} · ${d.route} was cancelled`,
+        createdAt: when,
+        linkTo: `/admin/deliveries?tracking=${encodeURIComponent(d.trackingNumber)}`,
+      });
+    } else if (d.status === "In transit" || d.status === "Arriving") {
+      push({
+        id: `del-active-${d.id}-${d.status}`,
+        source: "rider",
+        category: "delivery",
+        severity: "info",
+        title: `Rider ${d.status}: ${d.trackingNumber}`,
+        message: `${d.rider} is delivering for ${d.customerName} (${d.route})`,
+        createdAt: when,
+        linkTo: `/admin/deliveries?tracking=${encodeURIComponent(d.trackingNumber)}`,
+      });
+    } else if (d.status === "Delivered") {
+      push({
+        id: `del-done-${d.id}`,
+        source: "rider",
+        category: "delivery",
+        severity: "success",
+        title: `Delivery Completed (${d.trackingNumber})`,
+        message: `${d.rider} delivered ${d.customerName}'s package (${d.route})`,
+        createdAt: when,
+        linkTo: `/admin/deliveries?tracking=${encodeURIComponent(d.trackingNumber)}`,
+      });
+    }
+  }
+
+  // Payment & Rider Payout notifications
+  for (const p of payments) {
+    const when = p.createdAt || new Date().toISOString();
+    if (p.type === "Rider payout") {
+      push({
+        id: `payout-${p.id}-${p.status}`,
+        source: "rider",
+        category: "payout",
+        severity:
+          p.status === "Pending"
+            ? "urgent"
+            : p.status === "Failed" || p.status === "Rejected"
+            ? "warning"
+            : "info",
+        title: `Rider Payout ${p.status} (${p.reference})`,
+        message: `${p.user} · GH₵ ${p.amount.toFixed(2)}${p.destination ? ` → ${p.destination}` : ""}`,
+        createdAt: when,
+        linkTo: "/admin/payments",
+      });
+    } else if (p.type === "Refund") {
+      push({
+        id: `refund-${p.id}-${p.status}`,
+        source: "customer",
+        category: "payment",
+        severity: p.status === "Pending" ? "warning" : "info",
+        title: `Customer Refund ${p.status} (${p.reference})`,
+        message: `${p.user} · GH₵ ${p.amount.toFixed(2)}`,
+        createdAt: when,
+        linkTo: "/admin/payments",
+      });
+    } else {
+      push({
+        id: `pay-${p.id}-${p.status}`,
+        source: "customer",
+        category: "payment",
+        severity:
+          p.status === "Success"
+            ? "success"
+            : p.status === "Failed" || p.status === "Rejected"
+            ? "urgent"
+            : "warning",
+        title: `Customer Payment ${p.status} (${p.reference})`,
+        message: `${p.user} paid GH₵ ${p.amount.toFixed(2)} for delivery ${p.reference}`,
+        createdAt: when,
+        linkTo: p.trackingNumber
+          ? `/admin/deliveries?tracking=${encodeURIComponent(p.trackingNumber)}`
+          : "/admin/payments",
+      });
+    }
+  }
+
+  // Rider approvals & document expiry alerts
+  for (const r of riders) {
+    if (r.approvalStatus === "Pending") {
+      push({
+        id: `rider-pending-${r.id}`,
+        source: "rider",
+        category: "rider_approval",
+        severity: "urgent",
+        title: `Rider Approval Needed: ${r.name}`,
+        message: `${r.vehicle} (${r.phone}) registered and awaits admin approval`,
+        createdAt: new Date().toISOString(),
+        linkTo: "/admin/riders",
+      });
+    }
+    if (r.docsStatus === "Expired" || r.docsStatus === "Submitted") {
+      push({
+        id: `rider-docs-${r.id}-${r.docsStatus}`,
+        source: "rider",
+        category: "document",
+        severity: r.docsStatus === "Expired" ? "urgent" : "warning",
+        title: `Rider Documents ${r.docsStatus}: ${r.name}`,
+        message: `${r.name} (${r.phone}) has ${r.docsStatus.toLowerCase()} verification documents`,
+        createdAt: new Date().toISOString(),
+        linkTo: "/admin/riders",
+      });
+    }
+  }
+
+  // Customer account records
+  for (const u of users) {
+    if (u.status === "Suspended") {
+      push({
+        id: `cust-status-${u.id}-${u.status}`,
+        source: "customer",
+        category: "user",
+        severity: "warning",
+        title: `Customer Account Suspended: ${u.name}`,
+        message: `${u.phone} · ${u.email}`,
+        createdAt: new Date().toISOString(),
+        linkTo: "/admin/users",
+      });
+    } else if (u.deliveries === 0) {
+      push({
+        id: `cust-new-${u.id}`,
+        source: "customer",
+        category: "user",
+        severity: "info",
+        title: `New Customer Registered: ${u.name}`,
+        message: `${u.phone} · Joined ${u.joined}`,
+        createdAt: new Date().toISOString(),
+        linkTo: "/admin/users",
+      });
+    }
+  }
+
+  const severityWeight: Record<AdminNotificationSeverity, number> = {
+    urgent: 3,
+    warning: 2,
+    info: 1,
+    success: 0,
+  };
+
+  return items.sort((a, b) => {
+    const timeDiff = new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+    if (Math.abs(timeDiff) > 60000) return timeDiff;
+    return severityWeight[b.severity] - severityWeight[a.severity];
+  });
 }
 
 export function emptyDocumentSet(): RiderDocument[] {

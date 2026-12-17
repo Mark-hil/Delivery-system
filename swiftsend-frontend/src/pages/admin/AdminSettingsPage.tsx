@@ -3,8 +3,8 @@ import { IconAction, AddButton } from "@/components/AdminWidgets";
 import { FormModal, FormField } from "@/components/FormModal";
 import { useUI } from "@/context/UIContext";
 import * as api from "@/services/mockApi";
-import { PlatformSettings, AdminTeamRow, VehicleTariff } from "@/services/mockApi";
-import { formatCedis } from "@/utils/formatters";
+import { PlatformSettings, AdminTeamRow, VehicleTariff, PromoCodeRule } from "@/services/mockApi";
+import { formatCedis, formatDate } from "@/utils/formatters";
 
 type SectionKey = "pricing" | "surge" | "areas" | "promo" | null;
 
@@ -40,6 +40,15 @@ const teamFields: FormField[] = [
   { key: "email", label: "Email", type: "text", inputType: "email" },
   { key: "password", label: "Temporary password", type: "text" },
 ];
+const promoCodeFields: FormField[] = [
+  { key: "code", label: "Promo code (e.g. SWIFT25)", type: "text" },
+  { key: "description", label: "Description", type: "text" },
+  { key: "discountType", label: "Discount type", type: "select", options: ["percent", "fixed"] },
+  { key: "discountValue", label: "Discount value (% or GH₵)", type: "number" },
+  { key: "minOrderAmount", label: "Minimum order amount (GH₵)", type: "number" },
+  { key: "maxUsesPerUser", label: "Max uses per customer", type: "number" },
+  { key: "validDays", label: "Valid for (days from today)", type: "number" },
+];
 
 const VEHICLE_LABELS: Record<VehicleTariff["vehicleType"], string> = {
   bike: "🏍 Bike",
@@ -74,9 +83,11 @@ export const AdminSettingsPage: React.FC = () => {
   const [settings, setSettings] = useState<PlatformSettings | null>(null);
   const [tariffs, setTariffs] = useState<VehicleTariff[] | null>(null);
   const [team, setTeam] = useState<AdminTeamRow[] | null>(null);
+  const [promoCodes, setPromoCodes] = useState<PromoCodeRule[]>([]);
   const [section, setSection] = useState<SectionKey>(null);
   const [editingTariff, setEditingTariff] = useState<VehicleTariff | null>(null);
   const [addingAdmin, setAddingAdmin] = useState(false);
+  const [addingPromo, setAddingPromo] = useState(false);
   const [saving, setSaving] = useState(false);
 
   // Live fare preview calculator state
@@ -87,6 +98,7 @@ export const AdminSettingsPage: React.FC = () => {
     api.getPlatformSettings().then(setSettings);
     api.fetchTariffs().then(setTariffs);
     api.fetchAdminTeam().then(setTeam);
+    api.fetchPromoCodes().then(setPromoCodes);
   };
   useEffect(load, []);
 
@@ -159,6 +171,45 @@ export const AdminSettingsPage: React.FC = () => {
     if (!ok) return;
     await api.removeAdmin(row.id);
     setTeam(await api.fetchAdminTeam());
+  };
+
+  const addPromoCode = async (values: Record<string, any>) => {
+    const code = String(values.code ?? "").trim().toUpperCase();
+    if (!code) {
+      toast("Please enter a promo code.");
+      return;
+    }
+    setSaving(true);
+    try {
+      const days = Math.max(1, Number(values.validDays) || 30);
+      const updated = await api.createPromoCode({
+        code,
+        description: values.description?.trim() || "Promotional discount",
+        discountType: values.discountType === "fixed" ? "fixed" : "percent",
+        discountValue: Math.max(1, Number(values.discountValue) || 10),
+        minOrderAmount: Math.max(0, Number(values.minOrderAmount) || 0),
+        maxUsesPerUser: Math.max(1, Number(values.maxUsesPerUser) || 1),
+        expiresAt: new Date(Date.now() + days * 86400000).toISOString(),
+        active: true,
+      });
+      setPromoCodes(updated);
+      setAddingPromo(false);
+      toast(`Promo code ${code} added.`);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const removePromoCode = async (code: string) => {
+    const ok = await confirm({
+      title: "Delete promo code",
+      message: `Remove promo code ${code}?`,
+      confirmLabel: "Delete",
+      destructive: true,
+    });
+    if (!ok) return;
+    setPromoCodes(await api.deletePromoCode(code));
+    toast(`Promo code ${code} removed.`);
   };
 
   if (!settings || !tariffs || !team) {
@@ -305,6 +356,39 @@ export const AdminSettingsPage: React.FC = () => {
           <Kv label="Badge" value={settings.promoPercentLabel} />
         </SettingsCard>
 
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+          <p style={{ fontWeight: 600, fontSize: 13.5 }}>Customer promo codes</p>
+          <AddButton label="New promo code" onClick={() => setAddingPromo(true)} />
+        </div>
+        <div className="card" style={{ marginBottom: 14 }}>
+          {promoCodes.length === 0 ? (
+            <div className="muted" style={{ fontSize: 12.5 }}>No promo codes configured.</div>
+          ) : (
+            promoCodes.map((p) => {
+              const expired = new Date(p.expiresAt).getTime() <= Date.now();
+              return (
+                <div key={p.code} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "10px 0", borderBottom: "1px solid var(--line)", gap: 10 }}>
+                  <div>
+                    <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                      <span className="tracking-code-badge">{p.code}</span>
+                      <span style={{ fontWeight: 600, fontSize: 12.5 }}>
+                        {p.discountType === "percent" ? `${p.discountValue}% off` : `${formatCedis(p.discountValue)} off`}
+                      </span>
+                      {expired && (
+                        <span className="badge badge-red">Expired</span>
+                      )}
+                    </div>
+                    <div className="muted" style={{ fontSize: 11, marginTop: 3 }}>
+                      {p.description} · Max {p.maxUsesPerUser}/user · Expires {formatDate(p.expiresAt)}
+                    </div>
+                  </div>
+                  <IconAction icon="🗑" color="var(--danger)" title="Delete promo code" onClick={() => removePromoCode(p.code)} />
+                </div>
+              );
+            })
+          )}
+        </div>
+
         <div className="card" style={{ marginBottom: 14 }}>
           <p style={{ fontWeight: 600, fontSize: 13.5, marginBottom: 6 }}>Notifications</p>
           <SwitchRow label="Push notifications" value={settings.pushEnabled} onChange={(v) => toggleSwitch("pushEnabled", v)} />
@@ -348,6 +432,16 @@ export const AdminSettingsPage: React.FC = () => {
       <FormModal visible={section === "areas"} title="Edit service areas" fields={areaFields} initialValues={settings} onClose={() => setSection(null)} onSubmit={saveSection} loading={saving} />
       <FormModal visible={section === "promo"} title="Edit promo banner" fields={promoFields} initialValues={settings} onClose={() => setSection(null)} onSubmit={saveSection} loading={saving} />
       <FormModal visible={addingAdmin} title="Invite admin" fields={teamFields} initialValues={{}} onClose={() => setAddingAdmin(false)} onSubmit={inviteAdmin} loading={saving} submitLabel="Send invite" />
+      <FormModal
+        visible={addingPromo}
+        title="Create promo code"
+        fields={promoCodeFields}
+        initialValues={{ discountType: "percent", discountValue: 15, minOrderAmount: 10, maxUsesPerUser: 1, validDays: 30 }}
+        onClose={() => setAddingPromo(false)}
+        onSubmit={addPromoCode}
+        loading={saving}
+        submitLabel="Create code"
+      />
     </div>
   );
 };

@@ -7,7 +7,6 @@ export interface CustomerUser {
   phone: string;
   email: string;
   avatarInitials: string;
-  walletBalance: number;
 }
 
 export type DocumentKind =
@@ -82,6 +81,9 @@ export interface DeliveryRequest {
   baseFee: number;
   distanceFee: number;
   serviceFee: number;
+  promoCode?: string;
+  discountAmount?: number;
+  originalTotalFee?: number;
   totalFee: number;
   status: DeliveryStatus;
   riderId?: string;

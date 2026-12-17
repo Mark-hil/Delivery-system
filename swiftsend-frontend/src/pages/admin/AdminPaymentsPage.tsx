@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { StatusBadge, BadgeTone } from "@/components/Primitives";
 import { DataTable, Column, AddButton, IconAction } from "@/components/AdminWidgets";
 import { FormModal, FormField } from "@/components/FormModal";
@@ -18,6 +19,7 @@ const tones: Record<PaymentStatus, BadgeTone> = {
 };
 
 const fields: FormField[] = [
+  { key: "trackingNumber", label: "Delivery tracking number (optional)", type: "text" },
   { key: "user", label: "User / rider", type: "text" },
   { key: "type", label: "Type", type: "select", options: ["Delivery payment", "Rider payout", "Refund"] },
   { key: "amount", label: "Amount (GH₵)", type: "number" },
@@ -25,9 +27,11 @@ const fields: FormField[] = [
 ];
 
 export const AdminPaymentsPage: React.FC = () => {
+  const navigate = useNavigate();
   const { toast, confirm } = useUI();
   const [rows, setRows] = useState<AdminPaymentRow[] | null>(null);
   const [filter, setFilter] = useState<(typeof typeFilters)[number]>("All");
+  const [search, setSearch] = useState("");
   const [modal, setModal] = useState<{ mode: "add" | "edit"; row?: AdminPaymentRow } | null>(null);
   const [saving, setSaving] = useState(false);
   const [processingId, setProcessingId] = useState<string | null>(null);
@@ -41,7 +45,10 @@ export const AdminPaymentsPage: React.FC = () => {
     setSaving(true);
     try {
       if (modal?.mode === "add") {
+        const tracking = values.trackingNumber?.trim() || undefined;
         await api.createAdminPayment({
+          reference: tracking || `TXN-${Date.now().toString().slice(-6)}`,
+          trackingNumber: tracking,
           user: values.user,
           type: values.type ?? "Delivery payment",
           amount: values.amount ?? 0,
@@ -118,6 +125,21 @@ export const AdminPaymentsPage: React.FC = () => {
     load();
   };
 
+  const filtered = useMemo(() => {
+    if (!rows) return [];
+    const q = search.trim().toLowerCase();
+    return rows.filter((r) => {
+      if (filter !== "All" && r.type !== filter) return false;
+      if (!q) return true;
+      return (
+        (r.reference || "").toLowerCase().includes(q) ||
+        (r.trackingNumber || "").toLowerCase().includes(q) ||
+        r.user.toLowerCase().includes(q) ||
+        (r.transactionRef || "").toLowerCase().includes(q)
+      );
+    });
+  }, [rows, filter, search]);
+
   if (!rows) {
     return (
       <div className="loading-center">
@@ -126,18 +148,44 @@ export const AdminPaymentsPage: React.FC = () => {
     );
   }
 
-  const filtered = filter === "All" ? rows : rows.filter((r) => r.type === filter);
   const pendingPayoutCount = rows.filter(
     (r) => r.type === "Rider payout" && r.status === "Pending"
   ).length;
+  const totalSuccessfulDeliveryPayments = rows
+    .filter((r) => r.type === "Delivery payment" && r.status === "Success")
+    .reduce((sum, r) => sum + r.amount, 0);
 
   const columns: Column<AdminPaymentRow>[] = [
     {
-      key: "id",
-      header: "Reference",
-      render: (r) => (
-        <span style={{ fontFamily: "monospace", fontSize: 12 }}>{r.reference || r.id}</span>
-      ),
+      key: "reference",
+      header: "Tracking / Reference",
+      render: (r) => {
+        const trackingRef = r.trackingNumber || (r.type !== "Rider payout" ? r.reference : undefined);
+        const canLinkToDelivery = Boolean(trackingRef && (r.type !== "Rider payout" || r.deliveryId));
+        return (
+          <div>
+            {canLinkToDelivery ? (
+              <button
+                type="button"
+                className="tracking-pill-btn"
+                title="View associated delivery"
+                onClick={() => navigate(`/admin/deliveries?tracking=${encodeURIComponent(trackingRef!)}`)}
+              >
+                📦 {trackingRef}
+              </button>
+            ) : (
+              <span style={{ fontFamily: "monospace", fontSize: 12, fontWeight: 600 }}>
+                {r.reference || r.id}
+              </span>
+            )}
+            {r.transactionRef && r.transactionRef !== r.reference && (
+              <div className="muted" style={{ fontSize: 10.5, marginTop: 2, fontFamily: "monospace" }}>
+                Gateway: {r.transactionRef}
+              </div>
+            )}
+          </div>
+        );
+      },
     },
     {
       key: "user",
@@ -242,13 +290,23 @@ export const AdminPaymentsPage: React.FC = () => {
   ];
 
   return (
-    <div>
+    <div className="admin-page">
       <div className="admin-topbar">
         <div>
           <h2>Payments</h2>
-          <div className="sub">Transactions, refunds &amp; rider payouts via Paystack</div>
+          <div className="sub">
+            Delivery transactions linked by tracking number · Verified Delivery Revenue:{" "}
+            <strong>{formatCedis(totalSuccessfulDeliveryPayments)}</strong>
+          </div>
         </div>
-        <div style={{ display: "flex", gap: 8 }}>
+        <div className="admin-topbar-actions">
+          <input
+            type="search"
+            className="admin-search"
+            placeholder="Search tracking # or user…"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
           <button type="button" className="filter-chip" onClick={load}>
             ↻ Refresh
           </button>
@@ -260,6 +318,7 @@ export const AdminPaymentsPage: React.FC = () => {
         {typeFilters.map((t) => (
           <button
             key={t}
+            type="button"
             className={`filter-chip ${filter === t ? "selected" : ""}`}
             onClick={() => setFilter(t)}
           >

@@ -1,6 +1,6 @@
 import React from "react";
 
-export type IconName = "home" | "orders" | "wallet" | "profile" | "earnings";
+export type IconName = "home" | "orders" | "reports" | "wallet" | "profile" | "earnings";
 
 interface Props {
   name: IconName;
@@ -38,6 +38,16 @@ export const Icon: React.FC<Props> = ({ name, size = 20, color = "currentColor" 
         <svg {...common}>
           <path d="M6 3h9l3 4v13a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z" />
           <path d="M9 8h6M9 12h6M9 16h3.5" />
+        </svg>
+      );
+    case "reports":
+      return (
+        <svg {...common}>
+          <path d="M4 19V5" />
+          <path d="M4 19h16" />
+          <rect x="7" y="11" width="3" height="5" rx="0.5" />
+          <rect x="12" y="7" width="3" height="9" rx="0.5" />
+          <rect x="17" y="9" width="2.5" height="7" rx="0.5" />
         </svg>
       );
     case "wallet":

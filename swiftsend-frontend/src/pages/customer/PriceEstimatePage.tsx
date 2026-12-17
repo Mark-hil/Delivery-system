@@ -12,16 +12,62 @@ import { formatCedis } from "@/utils/formatters";
 export const PriceEstimatePage: React.FC = () => {
   const navigate = useNavigate();
   const { toast } = useUI();
-  const { draft, estimate, loadingEstimate, fetchEstimate, confirmRequest } = useDelivery();
+  const {
+    draft,
+    estimate,
+    loadingEstimate,
+    fetchEstimate,
+    confirmRequest,
+    appliedPromo,
+    promoError,
+    validatingPromo,
+    applyPromoCode,
+    clearPromoCode,
+  } = useDelivery();
 
   const [paymentMethod, setPaymentMethod] = useState<"mobile_money" | "card">("mobile_money");
   const [submitting, setSubmitting] = useState(false);
   const [showBreakdown, setShowBreakdown] = useState(false);
+  const [promoInput, setPromoInput] = useState(draft.promoCode ?? "");
+
+  useEffect(() => {
+    if (draft.promoCode && !promoInput) {
+      setPromoInput(draft.promoCode);
+    }
+  }, [draft.promoCode, promoInput]);
 
   useEffect(() => {
     fetchEstimate();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [draft.pickupAddress, draft.dropoffAddress, draft.vehicleType, draft.pickupLat, draft.dropoffLat]);
+
+  const discountAmount = appliedPromo?.valid ? appliedPromo.discountAmount : 0;
+  const finalTotal = estimate
+    ? appliedPromo?.valid
+      ? appliedPromo.finalTotal
+      : estimate.totalFee
+    : 0;
+
+  const handleApplyPromo = async () => {
+    if (!estimate) return;
+    if (!promoInput.trim()) {
+      clearPromoCode();
+      toast("Promo code field is empty — you can proceed directly to payment.");
+      return;
+    }
+    const res = await applyPromoCode(promoInput, estimate.totalFee);
+    if (res?.valid) {
+      toast(`Promo ${res.code} applied! You save ${formatCedis(res.discountAmount)}.`);
+    } else if (res?.error) {
+      toast(res.error);
+    }
+  };
+
+  const handleRemovePromo = () => {
+    clearPromoCode();
+    setPromoInput("");
+    toast("Promo code removed.");
+  };
 
   const handleRequest = async () => {
     if (!estimate) return;
@@ -44,7 +90,7 @@ export const PriceEstimatePage: React.FC = () => {
 
       // Local / Sandbox Paystack verification: settle immediately and proceed to rider search
       await api.verifyPaystackPayment(init.reference);
-      toast(`Payment of ${formatCedis(estimate.totalFee)} confirmed! Dispatching rider…`);
+      toast(`Payment of ${formatCedis(finalTotal)} confirmed! Dispatching rider…`);
 
       navigate("/customer/searching", { replace: true });
     } catch (err) {
@@ -58,7 +104,7 @@ export const PriceEstimatePage: React.FC = () => {
   return (
     <div className="page flow-page">
       <div className="page-scroll">
-        <TopBar title="Price estimate" />
+        <TopBar title="Price estimate & checkout" />
         <div className="split-layout map-right">
           <div className="split-map">
             <MapBlock
@@ -97,8 +143,72 @@ export const PriceEstimatePage: React.FC = () => {
                     <div className="muted" style={{ fontSize: 10.5, marginTop: 2 }}>Est. time</div>
                   </Card>
                   <Card style={{ flex: 1, textAlign: "center" }}>
-                    <div className="estimate-stat-val" style={{ fontFamily: "var(--font-display)", fontSize: 16 }}>{formatCedis(estimate.totalFee)}</div>
-                    <div className="muted" style={{ fontSize: 10.5, marginTop: 2 }}>Est. cost</div>
+                    <div className="estimate-stat-val" style={{ fontFamily: "var(--font-display)", fontSize: 16, color: discountAmount > 0 ? "var(--green-dark)" : undefined }}>
+                      {formatCedis(finalTotal)}
+                    </div>
+                    <div className="muted" style={{ fontSize: 10.5, marginTop: 2 }}>
+                      {discountAmount > 0 ? "Discounted total" : "Est. cost"}
+                    </div>
+                  </Card>
+                </div>
+
+                {/* Promo Code Integration */}
+                <div style={{ margin: "12px 22px 4px" }}>
+                  <Card>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+                      <span style={{ fontWeight: 700, fontSize: 12.5 }}>🎟 Promo Code</span>
+                      {appliedPromo?.valid && (
+                        <span className="badge badge-green">
+                          {appliedPromo.code} · –{formatCedis(appliedPromo.discountAmount)}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="promo-input-row">
+                      <input
+                        type="text"
+                        value={promoInput}
+                        disabled={validatingPromo || Boolean(appliedPromo?.valid)}
+                        onChange={(e) => {
+                          const next = e.target.value.toUpperCase();
+                          setPromoInput(next);
+                          if (!next.trim()) {
+                            clearPromoCode();
+                          }
+                        }}
+                        placeholder="Optional: enter promo code (e.g. SWIFT20)"
+                        className="promo-input"
+                      />
+                      {appliedPromo?.valid ? (
+                        <button
+                          type="button"
+                          onClick={handleRemovePromo}
+                          className="promo-action-btn remove"
+                        >
+                          Remove
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={validatingPromo}
+                          onClick={handleApplyPromo}
+                          className="promo-action-btn apply"
+                        >
+                          {validatingPromo ? "Checking…" : "Apply"}
+                        </button>
+                      )}
+                    </div>
+
+                    {promoError && (
+                      <div style={{ color: "var(--danger)", fontSize: 11.5, fontWeight: 600, marginTop: 7 }}>
+                        ⚠ {promoError}
+                      </div>
+                    )}
+                    {appliedPromo?.valid && (
+                      <div style={{ color: "var(--green-dark)", fontSize: 11.5, fontWeight: 600, marginTop: 7 }}>
+                        ✓ Discount applied ({appliedPromo.label}): saving {formatCedis(appliedPromo.discountAmount)}!
+                      </div>
+                    )}
                   </Card>
                 </div>
 
@@ -119,10 +229,15 @@ export const PriceEstimatePage: React.FC = () => {
                         textAlign: "left",
                       }}
                     >
-                      <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
                         <span style={{ fontWeight: 700, fontSize: 13.5, color: "var(--ink)" }}>
-                          Total {formatCedis(estimate.totalFee)}
+                          Total {formatCedis(finalTotal)}
                         </span>
+                        {discountAmount > 0 && (
+                          <span className="muted" style={{ fontSize: 11.5, textDecoration: "line-through" }}>
+                            {formatCedis(estimate.totalFee)}
+                          </span>
+                        )}
                         {estimate.surgeActive && (estimate.surgeFee ?? 0) > 0 && (
                           <span
                             style={{
@@ -199,8 +314,18 @@ export const PriceEstimatePage: React.FC = () => {
                           </div>
                         )}
                         <Row label="Service fee" value={formatCedis(estimate.serviceFee)} />
+                        {discountAmount > 0 && (
+                          <>
+                            <Row label="Subtotal" value={formatCedis(estimate.totalFee)} />
+                            <Row
+                              label={`Promo (${appliedPromo?.code})`}
+                              value={`– ${formatCedis(discountAmount)}`}
+                              color="var(--green-dark)"
+                            />
+                          </>
+                        )}
                         <div style={{ borderTop: "1px dashed var(--line)", margin: "6px 0" }} />
-                        <Row label="Total" value={formatCedis(estimate.totalFee)} bold />
+                        <Row label="Total to pay" value={formatCedis(finalTotal)} bold />
                       </div>
                     )}
                   </Card>
@@ -228,7 +353,7 @@ export const PriceEstimatePage: React.FC = () => {
                         📱 Mobile Money / Card (Pay Direct)
                       </div>
                       <div className="muted" style={{ fontSize: 11.5, marginTop: 2 }}>
-                        Pay {formatCedis(estimate.totalFee)} directly via Paystack checkout
+                        Pay {formatCedis(finalTotal)} directly via Paystack checkout
                       </div>
                     </div>
                     <div
@@ -244,7 +369,7 @@ export const PriceEstimatePage: React.FC = () => {
 
                 <div className="btn-block-group" style={{ marginTop: 8 }}>
                   <Button
-                    label={`Pay ${formatCedis(estimate.totalFee)} & Request rider`}
+                    label={`Pay ${formatCedis(finalTotal)} & Request rider`}
                     loading={submitting}
                     onClick={handleRequest}
                   />
@@ -259,7 +384,12 @@ export const PriceEstimatePage: React.FC = () => {
   );
 };
 
-const Row: React.FC<{ label: string; value: string; bold?: boolean }> = ({ label, value, bold }) => (
+const Row: React.FC<{ label: string; value: string; bold?: boolean; color?: string }> = ({
+  label,
+  value,
+  bold,
+  color,
+}) => (
   <div
     style={{
       display: "flex",
@@ -267,7 +397,7 @@ const Row: React.FC<{ label: string; value: string; bold?: boolean }> = ({ label
       padding: "5px 0",
       fontSize: bold ? 14.5 : 12.5,
       fontWeight: bold ? 700 : 500,
-      color: bold ? "var(--ink)" : "var(--ink-soft)",
+      color: color ?? (bold ? "var(--ink)" : "var(--ink-soft)"),
     }}
   >
     <span>{label}</span>

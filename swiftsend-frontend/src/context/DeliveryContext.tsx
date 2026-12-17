@@ -1,7 +1,9 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { DeliveryRequest } from "@/types";
 import * as api from "@/services/mockApi";
+import { PromoValidationResult } from "@/services/mockApi";
 import { detectUserLocationInGhana } from "@/services/geoService";
+import { useAuth } from "@/context/AuthContext";
 
 export interface DeliveryDraft {
   pickupAddress: string;
@@ -16,18 +18,24 @@ export interface DeliveryDraft {
   instructions: string;
   deliveryType: "immediate" | "scheduled";
   vehicleType: "bike" | "car" | "van" | "truck";
+  promoCode?: string;
 }
 
 interface DeliveryContextValue {
   draft: DeliveryDraft;
   setDraft: (d: Partial<DeliveryDraft>) => void;
   estimate: Awaited<ReturnType<typeof api.estimateDelivery>> | null;
+  appliedPromo: PromoValidationResult | null;
+  promoError: string | null;
+  validatingPromo: boolean;
+  applyPromoCode: (code: string, overrideSubtotal?: number) => Promise<PromoValidationResult | null>;
+  clearPromoCode: () => void;
   current: DeliveryRequest | null;
   setCurrent: (d: DeliveryRequest | null) => void;
   loadingEstimate: boolean;
   loadingMatch: boolean;
   fetchEstimate: () => Promise<void>;
-  confirmRequest: (paymentMethod?: "wallet" | "mobile_money" | "card") => Promise<DeliveryRequest | undefined>;
+  confirmRequest: (paymentMethod?: "mobile_money" | "card") => Promise<DeliveryRequest | undefined>;
   waitForMatch: () => Promise<DeliveryRequest | null>;
   finishDelivery: () => Promise<void>;
   cancelCurrentDelivery: () => Promise<void>;
@@ -43,13 +51,20 @@ const defaultDraft: DeliveryDraft = {
   instructions: "Call on arrival, gate code 4471",
   deliveryType: "immediate",
   vehicleType: "bike",
+  promoCode: "",
 };
 
 const DeliveryContext = createContext<DeliveryContextValue | undefined>(undefined);
 
 export const DeliveryProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { session } = useAuth();
+  const userId = session?.user.id ?? "guest";
+
   const [draft, setDraftState] = useState<DeliveryDraft>(defaultDraft);
   const [estimate, setEstimate] = useState<DeliveryContextValue["estimate"]>(null);
+  const [appliedPromo, setAppliedPromo] = useState<PromoValidationResult | null>(null);
+  const [promoError, setPromoError] = useState<string | null>(null);
+  const [validatingPromo, setValidatingPromo] = useState(false);
   const [current, setCurrent] = useState<DeliveryRequest | null>(null);
   const [loadingEstimate, setLoadingEstimate] = useState(false);
   const [loadingMatch, setLoadingMatch] = useState(false);
@@ -80,6 +95,41 @@ export const DeliveryProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     setDraftState((prev) => ({ ...prev, ...d }));
   }, []);
 
+  const applyPromoCode = useCallback(
+    async (rawCode: string, overrideSubtotal?: number): Promise<PromoValidationResult | null> => {
+      const subtotal = overrideSubtotal ?? estimate?.totalFee ?? 0;
+      const trimmed = rawCode.trim().toUpperCase();
+      setValidatingPromo(true);
+      setPromoError(null);
+      try {
+        const res = await api.validatePromoCode(trimmed, subtotal, userId);
+        if (res.valid) {
+          setAppliedPromo(res);
+          setDraftState((prev) => ({ ...prev, promoCode: res.code }));
+          setPromoError(null);
+        } else {
+          setAppliedPromo(null);
+          setPromoError(res.error ?? "Invalid promo code.");
+        }
+        return res;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : "Could not validate promo code.";
+        setAppliedPromo(null);
+        setPromoError(msg);
+        return null;
+      } finally {
+        setValidatingPromo(false);
+      }
+    },
+    [estimate?.totalFee, userId]
+  );
+
+  const clearPromoCode = useCallback(() => {
+    setAppliedPromo(null);
+    setPromoError(null);
+    setDraftState((prev) => ({ ...prev, promoCode: "" }));
+  }, []);
+
   const fetchEstimate = useCallback(async () => {
     setLoadingEstimate(true);
     try {
@@ -93,28 +143,55 @@ export const DeliveryProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         vehicleType: draft.vehicleType,
       });
       setEstimate(result);
+
+      // Re-validate any pre-entered or applied promo against the fresh subtotal
+      const activeCode = appliedPromo?.code || draft.promoCode?.trim();
+      if (activeCode) {
+        const promoRes = await api.validatePromoCode(activeCode, result.totalFee, userId);
+        if (promoRes.valid) {
+          setAppliedPromo(promoRes);
+          setPromoError(null);
+        } else {
+          setAppliedPromo(null);
+          setPromoError(promoRes.error ?? null);
+        }
+      }
     } finally {
       setLoadingEstimate(false);
     }
-  }, [draft]);
+  }, [draft, appliedPromo?.code, userId]);
 
   const confirmRequest = useCallback(
-    async (paymentMethod: "wallet" | "mobile_money" | "card" = "mobile_money") => {
+    async (paymentMethod: "mobile_money" | "card" = "mobile_money") => {
       if (!estimate) return undefined;
+      const hasValidPromo = Boolean(appliedPromo?.valid && appliedPromo.discountAmount > 0);
+      const { promoCode: _unusedPromo, ...cleanDraft } = draft;
+      const finalTotal = hasValidPromo ? appliedPromo!.finalTotal : estimate.totalFee;
+
       const delivery = await api.requestRider({
-        ...draft,
+        ...cleanDraft,
         distanceKm: estimate.distanceKm,
         etaMinutes: estimate.etaMinutes,
         baseFee: estimate.baseFee,
         distanceFee: estimate.distanceFee,
         serviceFee: estimate.serviceFee,
-        totalFee: estimate.totalFee,
+        ...(hasValidPromo
+          ? {
+              originalTotalFee: estimate.totalFee,
+              promoCode: appliedPromo!.code,
+              discountAmount: appliedPromo!.discountAmount,
+            }
+          : {}),
+        totalFee: finalTotal,
         paymentMethod,
       });
+      if (hasValidPromo && appliedPromo?.code) {
+        api.markPromoCodeUsed(appliedPromo.code, userId);
+      }
       setCurrent(delivery);
       return delivery;
     },
-    [draft, estimate]
+    [draft, estimate, appliedPromo, userId]
   );
 
   const waitForMatch = useCallback(async () => {
@@ -141,6 +218,8 @@ export const DeliveryProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const resetFlow = useCallback(() => {
     setDraftState(defaultDraft);
     setEstimate(null);
+    setAppliedPromo(null);
+    setPromoError(null);
     setCurrent(null);
   }, []);
 
@@ -150,6 +229,8 @@ export const DeliveryProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
     setDraftState(defaultDraft);
     setEstimate(null);
+    setAppliedPromo(null);
+    setPromoError(null);
     setCurrent(null);
   }, [current?.id]);
 
@@ -157,6 +238,11 @@ export const DeliveryProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     draft,
     setDraft,
     estimate,
+    appliedPromo,
+    promoError,
+    validatingPromo,
+    applyPromoCode,
+    clearPromoCode,
     current,
     setCurrent,
     loadingEstimate,

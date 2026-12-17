@@ -118,6 +118,12 @@ export const RequestDeliveryPage: React.FC = () => {
             <TextField label="Package description" value={draft.packageDescription} onChange={(v) => setDraft({ packageDescription: v })} />
             <TextField label="Weight (optional)" value={draft.weight} onChange={(v) => setDraft({ weight: v })} />
             <TextField label="Special instructions" value={draft.instructions} onChange={(v) => setDraft({ instructions: v })} />
+            <TextField
+              label="Promo code (optional)"
+              placeholder="e.g. SWIFT20"
+              value={draft.promoCode ?? ""}
+              onChange={(v) => setDraft({ promoCode: v.toUpperCase() })}
+            />
 
             <p style={{ margin: "6px 22px 8px", fontWeight: 600, fontSize: 12, color: "var(--ink-soft)" }}>Delivery type</p>
             <div className="chip-row">
