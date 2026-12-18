@@ -40,7 +40,7 @@ export const DeliveryCompletedPage: React.FC = () => {
         customerEmail: customer?.email,
         pickupAddress: current?.pickupAddress || draft.pickupAddress,
         dropoffAddress: current?.dropoffAddress || draft.dropoffAddress,
-        vehicleType: current?.vehicleType ?? draft.vehicleType,
+        vehicleType: current?.vehicleType ?? (draft.vehicleType || undefined),
         distanceKm: current?.distanceKm ?? estimate?.distanceKm,
         etaMinutes: current?.etaMinutes ?? estimate?.etaMinutes,
         baseFee,

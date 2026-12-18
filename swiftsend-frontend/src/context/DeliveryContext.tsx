@@ -1,8 +1,7 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
+import React, { createContext, useCallback, useContext, useState } from "react";
 import { DeliveryRequest } from "@/types";
 import * as api from "@/services/mockApi";
 import { PromoValidationResult } from "@/services/mockApi";
-import { detectUserLocationInGhana } from "@/services/geoService";
 import { useAuth } from "@/context/AuthContext";
 
 export interface DeliveryDraft {
@@ -16,8 +15,8 @@ export interface DeliveryDraft {
   packageDescription: string;
   weight: string;
   instructions: string;
-  deliveryType: "immediate" | "scheduled";
-  vehicleType: "bike" | "car" | "van" | "truck";
+  deliveryType: "immediate" | "scheduled" | "";
+  vehicleType: "bike" | "car" | "van" | "truck" | "";
   promoCode?: string;
 }
 
@@ -43,14 +42,14 @@ interface DeliveryContextValue {
 }
 
 const defaultDraft: DeliveryDraft = {
-  pickupAddress: "12 Oxford Street, Osu",
-  dropoffAddress: "Plot 9 Boundary Road, East Legon",
-  packageType: "Documents",
-  packageDescription: "Sealed envelope, contract papers",
-  weight: "Under 1kg",
-  instructions: "Call on arrival, gate code 4471",
-  deliveryType: "immediate",
-  vehicleType: "bike",
+  pickupAddress: "",
+  dropoffAddress: "",
+  packageType: "",
+  packageDescription: "",
+  weight: "",
+  instructions: "",
+  deliveryType: "",
+  vehicleType: "",
   promoCode: "",
 };
 
@@ -68,28 +67,6 @@ export const DeliveryProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [current, setCurrent] = useState<DeliveryRequest | null>(null);
   const [loadingEstimate, setLoadingEstimate] = useState(false);
   const [loadingMatch, setLoadingMatch] = useState(false);
-
-  // Live Device GPS Auto-Detection on startup
-  useEffect(() => {
-    let cancelled = false;
-    detectUserLocationInGhana().then((loc) => {
-      if (cancelled || !loc) return;
-      setDraftState((prev) => {
-        if (prev.pickupAddress !== defaultDraft.pickupAddress || prev.pickupLat != null) {
-          return prev;
-        }
-        return {
-          ...prev,
-          pickupAddress: loc.address,
-          pickupLat: loc.lat,
-          pickupLng: loc.lng,
-        };
-      });
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
 
   const setDraft = useCallback((d: Partial<DeliveryDraft>) => {
     setDraftState((prev) => ({ ...prev, ...d }));
@@ -131,6 +108,12 @@ export const DeliveryProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   }, []);
 
   const fetchEstimate = useCallback(async () => {
+    if (!draft.pickupAddress.trim() || !draft.dropoffAddress.trim() || !draft.vehicleType) {
+      setEstimate(null);
+      setLoadingEstimate(false);
+      return;
+    }
+
     setLoadingEstimate(true);
     try {
       const result = await api.estimateDelivery({
@@ -163,13 +146,27 @@ export const DeliveryProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const confirmRequest = useCallback(
     async (paymentMethod: "mobile_money" | "card" = "mobile_money") => {
-      if (!estimate) return undefined;
+      const deliveryType = draft.deliveryType;
+      const vehicleType = draft.vehicleType;
+      if (
+        !estimate ||
+        !draft.pickupAddress.trim() ||
+        !draft.dropoffAddress.trim() ||
+        !draft.packageType.trim() ||
+        !draft.packageDescription.trim() ||
+        !deliveryType ||
+        !vehicleType
+      ) {
+        return undefined;
+      }
       const hasValidPromo = Boolean(appliedPromo?.valid && appliedPromo.discountAmount > 0);
       const { promoCode: _unusedPromo, ...cleanDraft } = draft;
       const finalTotal = hasValidPromo ? appliedPromo!.finalTotal : estimate.totalFee;
 
       const delivery = await api.requestRider({
         ...cleanDraft,
+        deliveryType,
+        vehicleType,
         distanceKm: estimate.distanceKm,
         etaMinutes: estimate.etaMinutes,
         baseFee: estimate.baseFee,
