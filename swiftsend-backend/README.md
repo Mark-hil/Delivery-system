@@ -188,3 +188,23 @@ SwiftSend uses **Prisma 7 + `@prisma/adapter-pg`**, which supports **Neon** out 
    npm run start:prod
    ```
 4. **Verify Live Connectivity**: Query `GET /api/health` (`{"status":"ok","database":"up"}`). `PrismaService` automatically upgrades `sslmode=require` to `sslmode=verify-full`, sizes the `pg.Pool` (`max=10`, `idleTimeoutMillis=30000`, `connectionTimeoutMillis=15000`), and catches idle compute auto-suspend events without crashing Node.
+
+### Render setup
+
+The repository-root [`Dockerfile`](../Dockerfile) builds the frontend and API into one Render web service. In Render, use the repository root as the **Root Directory** and that Dockerfile; the service listens on Render's `PORT`.
+
+Set these environment variables in the Render service:
+
+- `NODE_ENV=production`
+- `DATABASE_URL` to the Neon pooled URL and `DIRECT_URL` to the Neon direct URL. The container runs Prisma migrations before starting the API.
+- `JWT_ACCESS_SECRET` and `JWT_REFRESH_SECRET` to separate, strong secrets.
+- `PAYSTACK_SECRET_KEY` to a live key (production startup rejects a missing key or mock mode); set the matching `PAYSTACK_PUBLIC_KEY`, `PAYSTACK_WEBHOOK_SECRET`, and `PAYSTACK_MOCK=false`.
+- `FRONTEND_URL` to the exact public frontend origin, including `https://` and with no path or trailing slash, for example `https://your-service.onrender.com`. If the frontend uses a separate domain, use that frontend's origin instead.
+- `PAYSTACK_CALLBACK_URL` to a page on that same frontend origin, for example `https://your-service.onrender.com/customer/wallet`.
+- `BACKEND_URL` to the public API origin. For the combined service, it is the same URL as `FRONTEND_URL`.
+
+The callback-origin check is an open-redirect protection, not an error to bypass: the `callbackUrl` sent by the frontend must have an origin listed in `FRONTEND_URL`. For multiple trusted frontend origins, set `FRONTEND_URL` to a comma-separated list of origins, such as `https://your-service.onrender.com,https://www.example.com`.
+
+If deploying the frontend and backend as separate Render services, set the frontend build variables `VITE_API_BASE_URL` and `VITE_WS_URL` to the backend's public URLs ending in `/api` and `/dispatch`, respectively. The frontend's Nginx configuration serves static files only; it does not proxy `/api` or WebSocket traffic.
+
+If Render shows **502 Bad Gateway**, inspect the web service's deploy/runtime logs first. This container runs `prisma migrate deploy` before `node dist/main`; failed migrations, an unreachable database, or missing production secrets prevent the API from starting and commonly cause the 502. Once the service is live, check `https://<your-service>.onrender.com/api/health`; it should return `{"status":"ok","database":"up",...}`.

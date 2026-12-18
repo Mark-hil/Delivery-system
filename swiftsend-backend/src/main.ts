@@ -167,7 +167,7 @@ async function bootstrap() {
 
   const port = Number(process.env.PORT || 4000);
   const backendUrl = process.env.BACKEND_URL || `http://localhost:${port}`;
-  await app.listen(port);
+  await app.listen(port, "0.0.0.0");
   console.log(`🚀 SwiftSend Backend running at ${backendUrl}/api`);
   if (frontendDist) {
     console.log(`🌐 Serving SwiftSend Frontend SPA from ${frontendDist}`);

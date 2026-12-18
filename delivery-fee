@@ -12,3 +12,8 @@ N km (includedRadiusKm, typically 3 km) from the city's central market hub.
 Distance Surcharge (perKmFee): A transparent per-kilometer rate (e.g., GHS 2.00/km) applied only to the distance beyond the included base radius, calculated via Haversine/road distance from the nearest market hub (Accra, Kumasi, Tema).
 Maximum Fee Cap (maxDeliveryFee): Caps the delivery fee (e.g., GHS 40.00) so suburban customers are protected from extreme charges.
 Free Delivery Threshold (freeDeliveryThreshold): Waives the delivery fee (GHS 0.00) when a customer's shopping budget reaches a configurable minimum (e.g., GHS 300.00), driving higher Average Order Value (AOV).
+
+
+Todo
+1. on the Profile all the items in there are not working "..isn't wired up in this demo build." and also delivery shows orders peoples deliverey
+2. before the mobile app implementation i want to also host the frontend also on render
