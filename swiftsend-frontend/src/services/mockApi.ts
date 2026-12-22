@@ -1820,6 +1820,42 @@ export interface AdminUserRow {
   policyAcceptances?: PolicyAcceptance[];
 }
 
+export interface AdminUserDetails {
+  id: string;
+  fullName: string;
+  phone: string;
+  email: string;
+  role: string;
+  status: string;
+  createdAt: string;
+  customerProfile?: { walletBalance?: number | string; deliveries?: unknown[]; walletTxns?: unknown[] } | null;
+  riderProfile?: {
+    vehicleType?: string;
+    plateNumber?: string;
+    approvalStatus?: string;
+    facePhotoUri?: string | null;
+    documents?: Array<{ label: string; uri: string | null; expiresAt: string | null; isVerified?: boolean }>;
+  } | null;
+}
+
+export async function fetchAdminUserDetails(id: string): Promise<AdminUserDetails> {
+  const res = await apiCall<AdminUserDetails>(`/admin/users/${encodeURIComponent(id)}`);
+  if (res.ok) return res.data;
+
+  const row = adminUsersDb.find((user) => user.id === id);
+  if (!row) throw new Error("User not found.");
+  return {
+    id: row.id,
+    fullName: row.name,
+    phone: row.phone,
+    email: row.email,
+    role: "customer",
+    status: row.status,
+    createdAt: row.joined,
+    customerProfile: { deliveries: Array.from({ length: row.deliveries }) },
+  };
+}
+
 let adminUsersDb: AdminUserRow[] = [
   { id: "u1", name: "Ama Owusu", phone: "+233 24 812 5567", email: "ama.owusu@email.com", deliveries: 28, joined: "Jan 2025", status: "Active" },
   { id: "u2", name: "Kofi Asante", phone: "+233 20 118 4423", email: "kofi.asante@email.com", deliveries: 14, joined: "Mar 2025", status: "Active" },
@@ -1896,9 +1932,40 @@ export async function createAdminUser(input: Omit<AdminUserRow, "id" | "deliveri
 }
 
 export async function updateAdminUser(id: string, patch: Partial<AdminUserRow>): Promise<AdminUserRow> {
+  const res = await apiCall<{ id: string; fullName: string; phone: string; email: string; status: "Active" | "Suspended" }>(
+    `/admin/users/${encodeURIComponent(id)}`,
+    {
+      method: "PATCH",
+      body: JSON.stringify({
+        ...(patch.name !== undefined ? { fullName: patch.name } : {}),
+        ...(patch.phone !== undefined ? { phone: patch.phone } : {}),
+        ...(patch.email !== undefined ? { email: patch.email } : {}),
+        ...(patch.status !== undefined ? { status: patch.status } : {}),
+      }),
+    }
+  );
+  if (res.ok) {
+    const existing = adminUsersDb.find((user) => user.id === id);
+    const updated: AdminUserRow = {
+      ...(existing ?? {
+        deliveries: 0,
+        joined: new Date().toLocaleDateString("en-GB", { month: "short", year: "numeric" }),
+      }),
+      id: res.data.id,
+      name: res.data.fullName,
+      phone: res.data.phone,
+      email: res.data.email,
+      status: res.data.status,
+    };
+    adminUsersDb = adminUsersDb.map((user) => (user.id === id ? updated : user));
+    return updated;
+  }
+
   await mockDelay(450);
-  adminUsersDb = adminUsersDb.map((u) => (u.id === id ? { ...u, ...patch } : u));
-  return adminUsersDb.find((u) => u.id === id)!;
+  adminUsersDb = adminUsersDb.map((user) => (user.id === id ? { ...user, ...patch } : user));
+  const updated = adminUsersDb.find((user) => user.id === id);
+  if (!updated) throw new Error("User not found.");
+  return updated;
 }
 
 export async function toggleAdminUserStatus(id: string): Promise<AdminUserRow> {
@@ -1941,6 +2008,7 @@ export type RiderApprovalStatus = "Pending" | "Approved" | "Suspended";
 
 export interface AdminRiderRow {
   id: string;
+  userId?: string;
   name: string;
   phone: string;
   email: string;
@@ -1951,6 +2019,20 @@ export interface AdminRiderRow {
   approvalStatus: RiderApprovalStatus;
   facePhotoUri: string | null;
   policyAcceptances?: PolicyAcceptance[];
+}
+
+export interface AdminRiderDetails {
+  id: string;
+  userId: string;
+  vehicleType: string;
+  plateNumber: string;
+  rating: number | string;
+  trips: number;
+  isOnline: boolean;
+  approvalStatus: RiderApprovalStatus;
+  facePhotoUri: string | null;
+  user: { fullName: string; phone: string; email: string; status: string; createdAt?: string };
+  documents: Array<{ kind: string; label: string; uri: string | null; expiresAt: string | null; isVerified: boolean }>;
 }
 
 // Approval status lives in its own map rather than on RiderUser itself —
@@ -1967,6 +2049,7 @@ function toAdminRiderRow(r: RiderUser): AdminRiderRow {
     : ("Expired" as const);
   return {
     id: r.id,
+    userId: r.id,
     name: r.fullName,
     phone: r.phone,
     email: r.email,
@@ -1984,6 +2067,7 @@ export async function fetchAdminRiders(): Promise<AdminRiderRow[]> {
   const res = await apiCall<
     Array<{
       id: string;
+      userId: string;
       fullName: string;
       phone: string;
       email: string;
@@ -2000,6 +2084,7 @@ export async function fetchAdminRiders(): Promise<AdminRiderRow[]> {
   if (res.ok) {
     return res.data.map((r) => ({
       id: r.id,
+      userId: r.userId,
       name: r.fullName,
       phone: r.phone,
       email: r.email,
@@ -2039,15 +2124,68 @@ export async function setRiderApproval(id: string, status: RiderApprovalStatus):
   return toAdminRiderRow(rider);
 }
 
-export async function updateAdminRider(id: string, patch: { fullName?: string; phone?: string; email?: string; plateNumber?: string; vehicleType?: RiderUser["vehicleType"] }): Promise<AdminRiderRow> {
-  await mockDelay(450);
-  riderDb = riderDb.map((r) => (r.id === id ? { ...r, ...patch } : r));
-  return toAdminRiderRow(riderDb.find((r) => r.id === id)!);
+export async function fetchAdminRiderDetails(id: string): Promise<AdminRiderDetails> {
+  const res = await apiCall<AdminRiderDetails>(`/admin/riders/${encodeURIComponent(id)}`);
+  if (res.ok) return res.data;
+
+  const rider = riderDb.find((item) => item.id === id);
+  if (!rider) throw new Error("Rider not found.");
+  return {
+    id: rider.id,
+    userId: rider.id,
+    vehicleType: rider.vehicleType,
+    plateNumber: rider.plateNumber,
+    rating: rider.rating,
+    trips: rider.trips,
+    isOnline: rider.isOnline,
+    approvalStatus: approvalStatusFor(rider),
+    facePhotoUri: rider.facePhotoUri,
+    user: {
+      fullName: rider.fullName,
+      phone: rider.phone,
+      email: rider.email,
+      status: "Active",
+    },
+    documents: rider.documents.map((document) => ({
+      kind: document.kind,
+      label: document.label,
+      uri: document.uri,
+      expiresAt: document.expiresAt,
+      isVerified: false,
+    })),
+  };
 }
 
-export async function deleteAdminRider(id: string): Promise<void> {
-  await mockDelay(400);
-  riderDb = riderDb.filter((r) => r.id !== id);
+export async function updateAdminRider(
+  id: string,
+  patch: { fullName?: string; phone?: string; email?: string; plateNumber?: string; vehicleType?: RiderUser["vehicleType"] }
+): Promise<AdminRiderRow> {
+  const res = await apiCall<{ id: string; userId: string; fullName: string; phone: string; email: string; plateNumber: string; vehicleType: RiderUser["vehicleType"]; approvalStatus: RiderApprovalStatus }>(
+    `/admin/riders/${encodeURIComponent(id)}`,
+    { method: "PATCH", body: JSON.stringify(patch) }
+  );
+  if (res.ok) {
+    const updated: AdminRiderRow = {
+      id: res.data.id,
+      userId: res.data.userId,
+      name: res.data.fullName,
+      phone: res.data.phone,
+      email: res.data.email,
+      plateNumber: res.data.plateNumber,
+      vehicle: `${res.data.vehicleType} · ${res.data.plateNumber}`,
+      docsStatus: "Submitted",
+      rating: "New",
+      approvalStatus: res.data.approvalStatus,
+      facePhotoUri: null,
+    };
+    return updated;
+  }
+
+  await mockDelay(450);
+  riderDb = riderDb.map((rider) => (rider.id === id ? { ...rider, ...patch } : rider));
+  const rider = riderDb.find((item) => item.id === id);
+  if (!rider) throw new Error("Rider not found.");
+  return toAdminRiderRow(rider);
 }
 
 /** Admin can manually re-verify a rider's documents, extending every required one by a year — same effect as the rider self-resubmitting. */
@@ -2082,6 +2220,7 @@ export interface AdminDeliveryRow {
   pickupAddress?: string;
   dropoffAddress?: string;
   rider: string;
+  riderId?: string | null;
   status: AdminDeliveryStatus;
   amount: number;
   platformFee?: number;
@@ -2159,7 +2298,7 @@ export async function fetchAdminDeliveries(): Promise<AdminDeliveryRow[]> {
       pickupAddress: string;
       dropoffAddress: string;
       riderName?: string;
-      rider?: { name?: string; fullName?: string } | null;
+      rider?: { id?: string; name?: string; fullName?: string } | null;
       status: string;
       totalFee: number;
       platformFee?: number;
@@ -2177,6 +2316,7 @@ export async function fetchAdminDeliveries(): Promise<AdminDeliveryRow[]> {
       pickupAddress: d.pickupAddress,
       dropoffAddress: d.dropoffAddress,
       rider: d.riderName || d.rider?.fullName || d.rider?.name || "—",
+      riderId: d.rider?.id ?? null,
       status: mapBackendDeliveryStatus(d.status),
       amount: d.totalFee,
       platformFee: d.platformFee,
@@ -2203,28 +2343,50 @@ export async function createAdminDelivery(input: Omit<AdminDeliveryRow, "id" | "
   return row;
 }
 
-export async function updateAdminDeliveryStatus(id: string, status: AdminDeliveryStatus): Promise<AdminDeliveryRow> {
+export async function updateAdminDelivery(
+  id: string,
+  patch: { status: AdminDeliveryStatus; riderId?: string | null }
+): Promise<AdminDeliveryRow> {
   const res = await apiCall(`/admin/deliveries/${encodeURIComponent(id)}`, {
     method: "PATCH",
-    body: JSON.stringify({ status: mapFrontendDeliveryStatus(status) }),
+    body: JSON.stringify({
+      status: mapFrontendDeliveryStatus(patch.status),
+      ...(patch.riderId !== undefined ? { riderId: patch.riderId } : {}),
+    }),
   });
   if (res.ok) {
-    adminDeliveriesDb = adminDeliveriesDb.map((d) => (d.id === id ? { ...d, status } : d));
-    return adminDeliveriesDb.find((d) => d.id === id)!;
+    const row = adminDeliveriesDb.find((delivery) => delivery.id === id);
+    if (!row) throw new Error("Delivery not found.");
+    const rider = patch.riderId
+      ? riderDb.find((item) => item.id === patch.riderId)
+      : undefined;
+    const updated = {
+      ...row,
+      status: patch.status,
+      ...(patch.riderId !== undefined
+        ? { riderId: patch.riderId, rider: rider?.fullName ?? "—" }
+        : {}),
+    };
+    adminDeliveriesDb = adminDeliveriesDb.map((delivery) => (delivery.id === id ? updated : delivery));
+    return updated;
   }
 
   await mockDelay(450);
-  adminDeliveriesDb = adminDeliveriesDb.map((d) => (d.id === id ? { ...d, status } : d));
-  return adminDeliveriesDb.find((d) => d.id === id)!;
+  const row = adminDeliveriesDb.find((delivery) => delivery.id === id);
+  if (!row) throw new Error("Delivery not found.");
+  const rider = patch.riderId ? riderDb.find((item) => item.id === patch.riderId) : undefined;
+  const updated = {
+    ...row,
+    status: patch.status,
+    ...(patch.riderId !== undefined
+      ? { riderId: patch.riderId, rider: rider?.fullName ?? "—" }
+      : {}),
+  };
+  adminDeliveriesDb = adminDeliveriesDb.map((delivery) => (delivery.id === id ? updated : delivery));
+  return updated;
 }
 
-export async function reassignAdminDelivery(id: string, rider: string): Promise<AdminDeliveryRow> {
-  await mockDelay(450);
-  adminDeliveriesDb = adminDeliveriesDb.map((d) => (d.id === id ? { ...d, rider } : d));
-  return adminDeliveriesDb.find((d) => d.id === id)!;
-}
-
-export async function deleteAdminDelivery(id: string): Promise<void> {
+export async function cancelAdminDelivery(id: string): Promise<void> {
   const res = await apiCall(`/admin/deliveries/${encodeURIComponent(id)}`, {
     method: "DELETE",
   });
@@ -2410,13 +2572,6 @@ export async function rejectAdminWithdrawal(
   });
 }
 
-export async function createAdminPayment(input: Omit<AdminPaymentRow, "id">): Promise<AdminPaymentRow> {
-  await mockDelay(500);
-  const row: AdminPaymentRow = { ...input, id: `TXN-${88200 + adminPaymentsDb.length + 10}` };
-  adminPaymentsDb = [row, ...adminPaymentsDb];
-  return row;
-}
-
 export async function updateAdminPaymentStatus(id: string, status: PaymentStatus): Promise<AdminPaymentRow> {
   const backendStatus = status === "Success" ? "Paid" : status === "Failed" ? "Failed" : "Pending";
   const res = await apiCall(`/admin/payments/${encodeURIComponent(id)}`, {
@@ -2431,11 +2586,6 @@ export async function updateAdminPaymentStatus(id: string, status: PaymentStatus
   await mockDelay(450);
   adminPaymentsDb = adminPaymentsDb.map((p) => (p.id === id ? { ...p, status } : p));
   return adminPaymentsDb.find((p) => p.id === id)!;
-}
-
-export async function deleteAdminPayment(id: string): Promise<void> {
-  await mockDelay(400);
-  adminPaymentsDb = adminPaymentsDb.filter((p) => p.id !== id);
 }
 
 // ---------------------------------------------------------------------------

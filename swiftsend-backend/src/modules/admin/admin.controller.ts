@@ -21,6 +21,8 @@ import { AdminService } from "./admin.service.js";
 import { ComplianceService } from "./compliance.service.js";
 import { CreateUserDto } from "./dto/create-user.dto.js";
 import { UpdateUserStatusDto } from "./dto/update-user-status.dto.js";
+import { UpdateUserDto } from "./dto/update-user.dto.js";
+import { UpdateRiderDto } from "./dto/update-rider.dto.js";
 import { UpdateRiderApprovalDto } from "./dto/update-rider-approval.dto.js";
 import { UpdateDeliveryDto } from "./dto/update-delivery.dto.js";
 import { UpdatePaymentDto } from "./dto/update-payment.dto.js";
@@ -97,6 +99,16 @@ export class AdminController {
     return this.adminService.getUserById(id);
   }
 
+  @Patch("users/:id")
+  @ApiOperation({ summary: "Update user contact and account details" })
+  async updateUser(
+    @Param("id") id: string,
+    @Body() dto: UpdateUserDto,
+    @CurrentUser() user: CurrentUserPayload
+  ) {
+    return this.adminService.updateUser(id, dto, user.userId);
+  }
+
   @Patch("users/:id/status")
   @ApiOperation({ summary: "Toggle user account status (Active / Suspended)" })
   async updateUserStatus(
@@ -131,6 +143,12 @@ export class AdminController {
   @ApiOperation({ summary: "Get rider details and uploaded documents" })
   async getRiderById(@Param("id") id: string) {
     return this.adminService.getRiderById(id);
+  }
+
+  @Patch("riders/:id")
+  @ApiOperation({ summary: "Update rider contact and vehicle details" })
+  async updateRider(@Param("id") id: string, @Body() dto: UpdateRiderDto) {
+    return this.adminService.updateRider(id, dto);
   }
 
   @Patch("riders/:id/approval")

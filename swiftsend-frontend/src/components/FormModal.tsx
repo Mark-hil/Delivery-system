@@ -8,6 +8,7 @@ export interface FormField {
   label: string;
   type: FieldType;
   options?: string[];
+  optionLabels?: Record<string, string>;
   inputType?: "text" | "email" | "tel";
 }
 
@@ -28,7 +29,7 @@ export const FormModal: React.FC<Props> = ({ visible, title, fields, initialValu
   useEffect(() => {
     if (visible) setValues(initialValues);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [visible]);
+  }, [visible, initialValues]);
 
   if (!visible) return null;
 
@@ -64,7 +65,7 @@ export const FormModal: React.FC<Props> = ({ visible, title, fields, initialValu
                     style={{ flex: "0 0 auto" }}
                     onClick={() => set(f.key, opt)}
                   >
-                    {opt}
+                    {f.optionLabels?.[opt] ?? opt}
                   </button>
                 ))}
               </div>

@@ -74,6 +74,11 @@ export const AdminNotificationsPage: React.FC = () => {
     saveReadNotifIds(next);
   };
 
+  const openNotification = (id: string, linkTo: string) => {
+    markAsRead(id);
+    navigate(linkTo);
+  };
+
   const filtered = useMemo(() => {
     if (!items) return [];
     const q = search.trim().toLowerCase();
@@ -169,9 +174,14 @@ export const AdminNotificationsPage: React.FC = () => {
               <div
                 key={n.id}
                 className={`admin-notif-card ${isRead ? "read" : "unread"}`}
-                onClick={() => {
-                  markAsRead(n.id);
-                  navigate(n.linkTo);
+                role="button"
+                tabIndex={0}
+                onClick={() => openNotification(n.id, n.linkTo)}
+                onKeyDown={(event) => {
+                  if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) {
+                    event.preventDefault();
+                    openNotification(n.id, n.linkTo);
+                  }
                 }}
               >
                 <div className="admin-notif-icon">
@@ -194,19 +204,6 @@ export const AdminNotificationsPage: React.FC = () => {
                   <div className="admin-notif-msg">{n.message}</div>
                   <div className="admin-notif-foot">
                     <span>{formatDateTime(n.createdAt)}</span>
-                    {!isRead && (
-                      <button
-                        type="button"
-                        className="link-text"
-                        style={{ background: "none", border: "none", fontSize: 11.5 }}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          markAsRead(n.id);
-                        }}
-                      >
-                        Mark read
-                      </button>
-                    )}
                   </div>
                 </div>
               </div>

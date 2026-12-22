@@ -6,6 +6,7 @@ import { useUI } from "@/context/UIContext";
 import * as api from "@/services/mockApi";
 import { AdminRiderRow } from "@/services/mockApi";
 import { PolicyAuditModal } from "@/components/PolicyAuditModal";
+import { AdminRecordDetail, AdminRecordModal } from "@/components/AdminRecordModal";
 
 const fields: FormField[] = [
   { key: "name", label: "Full name", type: "text" },
@@ -18,12 +19,22 @@ const fields: FormField[] = [
 const docTones: Record<string, BadgeTone> = { Verified: "green", Expired: "red", Submitted: "gray" };
 const approvalTones: Record<string, BadgeTone> = { Approved: "green", Suspended: "red", Pending: "orange" };
 
+function isSafeMediaUri(uri: string | null): uri is string {
+  if (!uri || uri.startsWith("mock://")) return false;
+  try {
+    return new URL(uri).protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
 export const AdminRidersPage: React.FC = () => {
-  const { toast, confirm } = useUI();
+  const { toast } = useUI();
   const [riders, setRiders] = useState<AdminRiderRow[] | null>(null);
   const [editRow, setEditRow] = useState<AdminRiderRow | null>(null);
   const [saving, setSaving] = useState(false);
   const [policyRow, setPolicyRow] = useState<AdminRiderRow | null>(null);
+  const [viewing, setViewing] = useState<{ name: string; details: AdminRecordDetail[] | null; loading: boolean } | null>(null);
 
   const load = () => api.fetchAdminRiders().then(setRiders);
   useEffect(() => {
@@ -31,24 +42,31 @@ export const AdminRidersPage: React.FC = () => {
   }, []);
 
   const approve = async (row: AdminRiderRow) => {
-    await api.setRiderApproval(row.id, "Approved");
-    load();
+    try {
+      await api.setRiderApproval(row.id, "Approved");
+      await load();
+      toast(`${row.name} approved and reactivated.`);
+    } catch (error) {
+      toast(error instanceof Error ? error.message : "Could not approve rider.");
+    }
   };
   const suspend = async (row: AdminRiderRow) => {
-    await api.setRiderApproval(row.id, "Suspended");
-    load();
+    try {
+      await api.setRiderApproval(row.id, "Suspended");
+      await load();
+      toast(`${row.name} deactivated. Delivery and earnings history is retained.`);
+    } catch (error) {
+      toast(error instanceof Error ? error.message : "Could not deactivate rider.");
+    }
   };
   const verifyDocs = async (row: AdminRiderRow) => {
-    await api.adminVerifyRiderDocuments(row.id);
-    load();
-    toast(`${row.name}'s documents are now valid for another year.`);
-  };
-  const remove = async (row: AdminRiderRow) => {
-    const ok = await confirm({ title: "Remove rider", message: `Remove ${row.name} from the platform?`, confirmLabel: "Remove", destructive: true });
-    if (!ok) return;
-    await api.deleteAdminRider(row.id);
-    toast("Rider removed.");
-    load();
+    try {
+      await api.adminVerifyRiderDocuments(row.id);
+      await load();
+      toast(`${row.name}'s documents were re-verified.`);
+    } catch (error) {
+      toast(error instanceof Error ? error.message : "Could not verify rider documents.");
+    }
   };
   const save = async (values: Record<string, any>) => {
     if (!editRow) return;
@@ -58,8 +76,45 @@ export const AdminRidersPage: React.FC = () => {
       await load();
       setEditRow(null);
       toast("Rider updated.");
+    } catch (error) {
+      toast(error instanceof Error ? error.message : "Could not save rider changes.");
     } finally {
       setSaving(false);
+    }
+  };
+
+  const view = async (row: AdminRiderRow) => {
+    setViewing({ name: row.name, details: null, loading: true });
+    try {
+      const rider = await api.fetchAdminRiderDetails(row.id);
+      const details: AdminRecordDetail[] = [
+        { label: "Name", value: rider.user.fullName },
+        { label: "Email", value: rider.user.email },
+        { label: "Phone", value: rider.user.phone },
+        { label: "Account status", value: rider.user.status },
+        { label: "Vehicle", value: `${rider.vehicleType} · ${rider.plateNumber}` },
+        { label: "Approval", value: rider.approvalStatus },
+        { label: "Rating / trips", value: `${rider.rating} · ${rider.trips}` },
+        { label: "Online", value: rider.isOnline ? "Yes" : "No" },
+        {
+          label: "Face photo",
+          value: isSafeMediaUri(rider.facePhotoUri)
+            ? <a href={rider.facePhotoUri} target="_blank" rel="noreferrer">View selfie</a>
+            : rider.facePhotoUri ? "Unavailable or demo placeholder" : "Not provided",
+        },
+        ...rider.documents.map((document) => ({
+          label: document.label,
+          value: isSafeMediaUri(document.uri)
+            ? <a href={document.uri} target="_blank" rel="noreferrer">
+                {document.isVerified ? "Verified · view document" : "View submitted document"}
+              </a>
+            : document.uri ? "Unavailable or demo placeholder" : "Missing",
+        })),
+      ];
+      setViewing({ name: row.name, details, loading: false });
+    } catch (error) {
+      setViewing(null);
+      toast(error instanceof Error ? error.message : "Could not load rider details.");
     }
   };
 
@@ -107,11 +162,15 @@ export const AdminRidersPage: React.FC = () => {
       header: "",
       render: (r) => (
         <div className="table-actions">
+          <IconAction icon="◉" title="View rider details and documents" onClick={() => view(r)} />
           <IconAction icon="✎" title="Edit" onClick={() => setEditRow(r)} />
-          <IconAction icon="✓" color="var(--green-dark)" title="Approve" onClick={() => approve(r)} />
-          <IconAction icon="⛔" color="var(--warning)" title="Suspend" onClick={() => suspend(r)} />
+          {r.approvalStatus !== "Approved" && (
+            <IconAction icon="✓" color="var(--green-dark)" title="Approve" onClick={() => approve(r)} />
+          )}
+          {r.approvalStatus !== "Suspended" && (
+            <IconAction icon="⛔" color="var(--warning)" title="Deactivate rider" onClick={() => suspend(r)} />
+          )}
           <IconAction icon="🛡" color="var(--blue)" title="Re-verify documents" onClick={() => verifyDocs(r)} />
-          <IconAction icon="🗑" color="var(--danger)" title="Remove" onClick={() => remove(r)} />
         </div>
       ),
     },
@@ -128,8 +187,29 @@ export const AdminRidersPage: React.FC = () => {
 
       <DataTable columns={columns} rows={riders} />
 
-      <FormModal visible={!!editRow} title="Edit rider" fields={fields} initialValues={editRow ?? {}} onClose={() => setEditRow(null)} onSubmit={save} loading={saving} />
+      <FormModal
+        visible={!!editRow}
+        title="Edit rider"
+        fields={fields}
+        initialValues={editRow ? { ...editRow, name: editRow.name } : {}}
+        onClose={() => setEditRow(null)}
+        onSubmit={(values) => save({
+          fullName: values.name,
+          phone: values.phone,
+          email: values.email,
+          plateNumber: values.plateNumber,
+          vehicleType: values.vehicleType,
+        })}
+        loading={saving}
+      />
       <PolicyAuditModal name={policyRow?.name ?? ""} acceptances={policyRow?.policyAcceptances} onClose={() => setPolicyRow(null)} />
+      <AdminRecordModal
+        visible={Boolean(viewing)}
+        title={viewing ? `Rider details · ${viewing.name}` : "Rider details"}
+        details={viewing?.details ?? null}
+        loading={viewing?.loading}
+        onClose={() => setViewing(null)}
+      />
     </div>
   );
 };

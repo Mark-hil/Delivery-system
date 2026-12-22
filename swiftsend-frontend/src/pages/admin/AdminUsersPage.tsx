@@ -6,6 +6,7 @@ import { useUI } from "@/context/UIContext";
 import * as api from "@/services/mockApi";
 import { AdminUserRow } from "@/services/mockApi";
 import { PolicyAuditModal } from "@/components/PolicyAuditModal";
+import { AdminRecordDetail, AdminRecordModal } from "@/components/AdminRecordModal";
 
 const fields: FormField[] = [
   { key: "name", label: "Full name", type: "text" },
@@ -20,6 +21,7 @@ export const AdminUsersPage: React.FC = () => {
   const [modal, setModal] = useState<{ mode: "add" | "edit"; row?: AdminUserRow } | null>(null);
   const [saving, setSaving] = useState(false);
   const [policyRow, setPolicyRow] = useState<AdminUserRow | null>(null);
+  const [viewing, setViewing] = useState<{ name: string; details: AdminRecordDetail[] | null; loading: boolean } | null>(null);
 
   const load = () => api.fetchAdminUsers().then(setUsers);
   useEffect(() => {
@@ -38,22 +40,58 @@ export const AdminUsersPage: React.FC = () => {
       }
       await load();
       setModal(null);
+    } catch (error) {
+      toast(error instanceof Error ? error.message : "Could not save user changes.");
     } finally {
       setSaving(false);
     }
   };
 
   const toggleStatus = async (row: AdminUserRow) => {
-    await api.toggleAdminUserStatus(row.id);
-    load();
+    try {
+      await api.toggleAdminUserStatus(row.id);
+      await load();
+      toast(`User ${row.status === "Active" ? "suspended" : "reactivated"}.`);
+    } catch (error) {
+      toast(error instanceof Error ? error.message : "Could not update user status.");
+    }
   };
 
   const remove = async (row: AdminUserRow) => {
     const ok = await confirm({ title: "Delete user", message: `Remove ${row.name}? This can't be undone.`, confirmLabel: "Delete", destructive: true });
     if (!ok) return;
-    await api.deleteAdminUser(row.id);
-    toast("User deleted.");
-    load();
+    try {
+      await api.deleteAdminUser(row.id);
+      toast("User deleted.");
+      await load();
+    } catch (error) {
+      toast(error instanceof Error ? error.message : "Could not delete user.");
+    }
+  };
+
+  const view = async (row: AdminUserRow) => {
+    setViewing({ name: row.name, details: null, loading: true });
+    try {
+      const user = await api.fetchAdminUserDetails(row.id);
+      setViewing({
+        name: row.name,
+        loading: false,
+        details: [
+          { label: "Full name", value: user.fullName },
+          { label: "Email", value: user.email },
+          { label: "Phone", value: user.phone },
+          { label: "Role", value: user.role },
+          { label: "Account status", value: user.status },
+          { label: "Joined", value: new Date(user.createdAt).toLocaleString() },
+          { label: "Delivery count", value: row.deliveries },
+          { label: "Recent delivery records", value: user.customerProfile?.deliveries?.length ?? 0 },
+          { label: "Wallet balance", value: user.customerProfile?.walletBalance ?? "—" },
+        ],
+      });
+    } catch (error) {
+      setViewing(null);
+      toast(error instanceof Error ? error.message : "Could not load user details.");
+    }
   };
 
   if (!users) return <div className="loading-center"><div className="spinner" /></div>;
@@ -78,6 +116,7 @@ export const AdminUsersPage: React.FC = () => {
       header: "",
       render: (r) => (
         <div className="table-actions">
+          <IconAction icon="◉" title="View customer details" onClick={() => view(r)} />
           <IconAction icon="✎" title="Edit" onClick={() => setModal({ mode: "edit", row: r })} />
           <IconAction icon={r.status === "Active" ? "⏸" : "▶"} color="var(--warning)" title="Toggle status" onClick={() => toggleStatus(r)} />
           <IconAction icon="🗑" color="var(--danger)" title="Delete" onClick={() => remove(r)} />
@@ -108,6 +147,13 @@ export const AdminUsersPage: React.FC = () => {
         loading={saving}
       />
       <PolicyAuditModal name={policyRow?.name ?? ""} acceptances={policyRow?.policyAcceptances} onClose={() => setPolicyRow(null)} />
+      <AdminRecordModal
+        visible={Boolean(viewing)}
+        title={viewing ? `Customer details · ${viewing.name}` : "Customer details"}
+        details={viewing?.details ?? null}
+        loading={viewing?.loading}
+        onClose={() => setViewing(null)}
+      />
     </div>
   );
 };

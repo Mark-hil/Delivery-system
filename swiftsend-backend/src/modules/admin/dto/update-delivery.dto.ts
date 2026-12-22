@@ -33,8 +33,8 @@ export class UpdateDeliveryDto {
     | "delivered"
     | "cancelled";
 
-  @ApiProperty({ required: false, description: "Rider ID to reassign" })
+  @ApiProperty({ required: false, nullable: true, description: "Rider profile ID to assign, or null to unassign" })
   @IsOptional()
   @IsString()
-  riderId?: string;
+  riderId?: string | null;
 }

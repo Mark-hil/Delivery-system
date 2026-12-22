@@ -6,6 +6,8 @@ import { FormModal, FormField } from "@/components/FormModal";
 import { useUI } from "@/context/UIContext";
 import * as api from "@/services/mockApi";
 import { AdminDeliveryRow, AdminDeliveryStatus } from "@/services/mockApi";
+import { AdminRiderRow } from "@/services/mockApi";
+import { AdminRecordDetail, AdminRecordModal } from "@/components/AdminRecordModal";
 import { formatCedis } from "@/utils/formatters";
 
 const statusOptions: AdminDeliveryStatus[] = ["Pending", "Arriving", "In transit", "Delivered", "Cancelled"];
@@ -19,7 +21,7 @@ const tones: Record<string, BadgeTone> = {
   Cancelled: "red",
 };
 
-const fields: FormField[] = [
+const createFields: FormField[] = [
   { key: "customerName", label: "Customer name", type: "text" },
   { key: "customerPhone", label: "Customer phone number", type: "text", inputType: "tel" },
   { key: "route", label: "Route (e.g. Osu → East Legon)", type: "text" },
@@ -32,12 +34,18 @@ export const AdminDeliveriesPage: React.FC = () => {
   const { toast, confirm } = useUI();
   const [searchParams, setSearchParams] = useSearchParams();
   const [rows, setRows] = useState<AdminDeliveryRow[] | null>(null);
+  const [riders, setRiders] = useState<AdminRiderRow[]>([]);
   const [modal, setModal] = useState<{ mode: "add" | "edit"; row?: AdminDeliveryRow } | null>(null);
+  const [viewing, setViewing] = useState<{ trackingNumber: string; details: AdminRecordDetail[] } | null>(null);
   const [saving, setSaving] = useState(false);
   const [statusFilter, setStatusFilter] = useState<(typeof statusFilters)[number]>("All");
   const [search, setSearch] = useState<string>(() => searchParams.get("tracking") ?? "");
 
-  const load = () => api.fetchAdminDeliveries().then(setRows);
+  const load = async () => {
+    const [deliveries, riderRows] = await Promise.all([api.fetchAdminDeliveries(), api.fetchAdminRiders()]);
+    setRows(deliveries);
+    setRiders(riderRows);
+  };
 
   useEffect(() => {
     load();
@@ -64,12 +72,16 @@ export const AdminDeliveriesPage: React.FC = () => {
         });
         toast("Delivery created.");
       } else if (modal?.row) {
-        await api.updateAdminDeliveryStatus(modal.row.id, values.status);
-        await api.reassignAdminDelivery(modal.row.id, values.rider);
+        await api.updateAdminDelivery(modal.row.id, {
+          status: values.status,
+          riderId: values.riderId || null,
+        });
         toast("Delivery updated.");
       }
       await load();
       setModal(null);
+    } catch (error) {
+      toast(error instanceof Error ? error.message : "Could not save delivery changes.");
     } finally {
       setSaving(false);
     }
@@ -77,15 +89,46 @@ export const AdminDeliveriesPage: React.FC = () => {
 
   const remove = async (row: AdminDeliveryRow) => {
     const ok = await confirm({
-      title: "Delete delivery",
-      message: `Remove delivery ${row.trackingNumber}?`,
-      confirmLabel: "Delete",
+      title: "Cancel delivery",
+      message: `Cancel delivery ${row.trackingNumber}? The delivery record will be retained for audit history.`,
+      confirmLabel: "Cancel delivery",
       destructive: true,
     });
     if (!ok) return;
-    await api.deleteAdminDelivery(row.id);
-    toast("Delivery deleted.");
-    load();
+    try {
+      await api.cancelAdminDelivery(row.id);
+      toast("Delivery cancelled.");
+      await load();
+    } catch (error) {
+      toast(error instanceof Error ? error.message : "Could not cancel delivery.");
+    }
+  };
+
+  const edit = (row: AdminDeliveryRow) => {
+    const assignedRider = row.riderId
+      ? riders.find((rider) => rider.id === row.riderId)
+      : riders.find((rider) => rider.name.split(" ")[0] === row.rider.split(" ")[0]);
+    setModal({
+      mode: "edit",
+      row: { ...row, riderId: assignedRider?.id ?? row.riderId ?? null },
+    });
+  };
+
+  const view = (row: AdminDeliveryRow) => {
+    setViewing({
+      trackingNumber: row.trackingNumber,
+      details: [
+        { label: "Tracking number", value: row.trackingNumber },
+        { label: "Status", value: row.status },
+        { label: "Customer", value: row.customerName },
+        { label: "Customer phone", value: row.customerPhone },
+        { label: "Pickup", value: row.pickupAddress ?? row.route.split(" → ")[0] },
+        { label: "Drop-off", value: row.dropoffAddress ?? row.route.split(" → ")[1] },
+        { label: "Rider", value: row.rider },
+        { label: "Amount", value: formatCedis(row.amount) },
+        { label: "Created", value: row.createdAt ? new Date(row.createdAt).toLocaleString() : "—" },
+      ],
+    });
   };
 
   const filtered = useMemo(() => {
@@ -142,8 +185,11 @@ export const AdminDeliveriesPage: React.FC = () => {
       header: "",
       render: (r) => (
         <div className="table-actions">
-          <IconAction icon="✎" title="Edit" onClick={() => setModal({ mode: "edit", row: r })} />
-          <IconAction icon="🗑" color="var(--danger)" title="Delete" onClick={() => remove(r)} />
+          <IconAction icon="◉" title="View delivery details" onClick={() => view(r)} />
+          <IconAction icon="✎" title="Edit delivery status or rider" onClick={() => edit(r)} />
+          {r.status !== "Delivered" && r.status !== "Cancelled" && (
+            <IconAction icon="⊘" color="var(--danger)" title="Cancel delivery" onClick={() => remove(r)} />
+          )}
         </div>
       ),
     },
@@ -199,11 +245,28 @@ export const AdminDeliveriesPage: React.FC = () => {
       <FormModal
         visible={!!modal}
         title={modal?.mode === "add" ? "New delivery" : "Edit delivery"}
-        fields={fields}
-        initialValues={modal?.row ?? { status: "Pending" }}
+        fields={modal?.mode === "edit" ? [
+          { key: "status", label: "Status", type: "select", options: statusOptions },
+          {
+            key: "riderId",
+            label: "Assigned rider",
+            type: "select",
+            options: ["", ...riders.map((rider) => rider.id)],
+            optionLabels: { "": "Unassigned", ...Object.fromEntries(riders.map((rider) => [rider.id, rider.name])) },
+          },
+        ] : createFields}
+        initialValues={modal?.mode === "edit" && modal.row
+          ? { status: modal.row.status, riderId: modal.row.riderId ?? "" }
+          : { status: "Pending" }}
         onClose={() => setModal(null)}
         onSubmit={save}
         loading={saving}
+      />
+      <AdminRecordModal
+        visible={Boolean(viewing)}
+        title={viewing ? `Delivery · ${viewing.trackingNumber}` : "Delivery"}
+        details={viewing?.details ?? null}
+        onClose={() => setViewing(null)}
       />
     </div>
   );

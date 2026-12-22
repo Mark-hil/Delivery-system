@@ -11,7 +11,9 @@ import { DispatchGateway } from "../dispatch/dispatch.gateway.js";
 import { PaymentsService } from "../payments/payments.service.js";
 import { CreateUserDto } from "./dto/create-user.dto.js";
 import { UpdateUserStatusDto } from "./dto/update-user-status.dto.js";
+import { UpdateUserDto } from "./dto/update-user.dto.js";
 import { UpdateRiderApprovalDto } from "./dto/update-rider-approval.dto.js";
+import { UpdateRiderDto } from "./dto/update-rider.dto.js";
 import { UpdateDeliveryDto } from "./dto/update-delivery.dto.js";
 import { UpdatePaymentDto } from "./dto/update-payment.dto.js";
 import { InviteTeamDto } from "./dto/invite-team.dto.js";
@@ -110,6 +112,67 @@ export class AdminService {
     };
   }
 
+  async updateRider(id: string, dto: UpdateRiderDto) {
+    const current = await this.prisma.riderProfile.findUnique({
+      where: { id },
+      include: { user: true },
+    });
+    if (!current) throw new NotFoundException("Rider not found");
+
+    const email = dto.email?.trim().toLowerCase();
+    const phone = dto.phone?.trim();
+    const fullName = dto.fullName?.trim();
+    const plateNumber = dto.plateNumber?.trim();
+    const userDuplicate = await this.prisma.user.findFirst({
+      where: {
+        id: { not: current.userId },
+        OR: [
+          ...(email ? [{ email }] : []),
+          ...(phone ? [{ phone }] : []),
+        ],
+      },
+      select: { id: true },
+    });
+    if (userDuplicate) {
+      throw new ConflictException("Another user already uses this email or phone number");
+    }
+    if (
+      plateNumber &&
+      plateNumber !== current.plateNumber &&
+      (await this.prisma.riderProfile.findUnique({ where: { plateNumber }, select: { id: true } }))
+    ) {
+      throw new ConflictException("Another rider already uses this plate number");
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      const user = await tx.user.update({
+        where: { id: current.userId },
+        data: {
+          ...(email ? { email } : {}),
+          ...(phone ? { phone } : {}),
+          ...(fullName ? { fullName } : {}),
+        },
+      });
+      const rider = await tx.riderProfile.update({
+        where: { id },
+        data: {
+          ...(plateNumber ? { plateNumber } : {}),
+          ...(dto.vehicleType ? { vehicleType: dto.vehicleType } : {}),
+        },
+      });
+      return {
+        id: rider.id,
+        userId: user.id,
+        fullName: user.fullName,
+        email: user.email,
+        phone: user.phone,
+        vehicleType: rider.vehicleType,
+        plateNumber: rider.plateNumber,
+        approvalStatus: rider.approvalStatus,
+      };
+    });
+  }
+
   async getReports() {
     // 1. Deliveries by status
     const statusCounts = await this.prisma.delivery.groupBy({
@@ -189,7 +252,9 @@ export class AdminService {
       where,
       orderBy: { createdAt: "desc" },
       include: {
-        customerProfile: true,
+        customerProfile: {
+          include: { _count: { select: { deliveries: true } } },
+        },
         riderProfile: {
           include: { documents: true },
         },
@@ -219,6 +284,7 @@ export class AdminService {
           ? {
               customerId: u.customerProfile.id,
               walletBalance: Number(u.customerProfile.walletBalance),
+              trips: u.customerProfile._count.deliveries,
             }
           : null,
     }));
@@ -312,6 +378,51 @@ export class AdminService {
     return safeUser;
   }
 
+  async updateUser(id: string, dto: UpdateUserDto, currentAdminId?: string) {
+    if (currentAdminId && id === currentAdminId && dto.status === "Suspended") {
+      throw new BadRequestException("Cannot suspend your own admin account");
+    }
+
+    const email = dto.email?.trim().toLowerCase();
+    const phone = dto.phone?.trim();
+    const fullName = dto.fullName?.trim();
+    const duplicate = await this.prisma.user.findFirst({
+      where: {
+        id: { not: id },
+        OR: [
+          ...(email ? [{ email }] : []),
+          ...(phone ? [{ phone }] : []),
+        ],
+      },
+      select: { id: true },
+    });
+    if (duplicate) {
+      throw new ConflictException("Another user already uses this email or phone number");
+    }
+
+    const user = await this.prisma.user.update({
+      where: { id },
+      data: {
+        ...(email ? { email } : {}),
+        ...(phone ? { phone } : {}),
+        ...(fullName ? { fullName } : {}),
+        ...(dto.status ? { status: dto.status } : {}),
+      },
+    });
+
+    if (dto.status === "Suspended") {
+      await this.prisma.refreshToken.deleteMany({ where: { userId: id } });
+    }
+
+    return {
+      id: user.id,
+      email: user.email,
+      phone: user.phone,
+      fullName: user.fullName,
+      status: user.status,
+    };
+  }
+
   async updateUserStatus(id: string, dto: UpdateUserStatusDto, currentAdminId?: string) {
     if (currentAdminId && id === currentAdminId && dto.status === "Suspended") {
       throw new BadRequestException("Cannot suspend your own admin account");
@@ -339,9 +450,34 @@ export class AdminService {
       throw new BadRequestException("Cannot delete your own admin account");
     }
 
-    await this.prisma.user.delete({
+    const user = await this.prisma.user.findUnique({
       where: { id },
+      include: {
+        customerProfile: {
+          include: { _count: { select: { deliveries: true, walletTxns: true, payments: true } } },
+        },
+        riderProfile: {
+          include: { _count: { select: { deliveries: true, earnings: true, withdrawals: true } } },
+        },
+      },
     });
+    if (!user) throw new NotFoundException("User not found");
+
+    const customerCounts = user.customerProfile?._count;
+    const riderCounts = user.riderProfile?._count;
+    const hasHistory = Boolean(
+      customerCounts &&
+        (customerCounts.deliveries > 0 || customerCounts.walletTxns > 0 || customerCounts.payments > 0) ||
+      riderCounts &&
+        (riderCounts.deliveries > 0 || riderCounts.earnings > 0 || riderCounts.withdrawals > 0)
+    );
+    if (hasHistory) {
+      throw new BadRequestException(
+        "This account has delivery or financial history and cannot be permanently deleted. Suspend the account instead."
+      );
+    }
+
+    await this.prisma.user.delete({ where: { id } });
 
     return { success: true, message: "User deleted successfully" };
   }
@@ -419,10 +555,26 @@ export class AdminService {
   }
 
   async updateRiderApproval(id: string, dto: UpdateRiderApprovalDto) {
-    const rider = await this.prisma.riderProfile.update({
-      where: { id },
-      data: { approvalStatus: dto.status },
-      include: { user: true },
+    const rider = await this.prisma.$transaction(async (tx) => {
+      const current = await tx.riderProfile.findUnique({ where: { id }, select: { userId: true } });
+      if (!current) throw new NotFoundException("Rider not found");
+
+      const updated = await tx.riderProfile.update({
+        where: { id },
+        data: {
+          approvalStatus: dto.status,
+          ...(dto.status === "Approved" ? {} : { isOnline: false }),
+        },
+        include: { user: true },
+      });
+      await tx.user.update({
+        where: { id: current.userId },
+        data: { status: dto.status === "Approved" ? "Active" : "Suspended" },
+      });
+      if (dto.status !== "Approved") {
+        await tx.refreshToken.deleteMany({ where: { userId: current.userId } });
+      }
+      return updated;
     });
 
     return {
@@ -558,7 +710,7 @@ export class AdminService {
 
     const data: any = {};
     if (dto.status) data.status = dto.status;
-    if (dto.riderId) data.riderId = dto.riderId;
+    if (dto.riderId !== undefined) data.riderId = dto.riderId;
 
     const updated = await this.prisma.delivery.update({
       where: { id },
@@ -580,10 +732,18 @@ export class AdminService {
   }
 
   async cancelDelivery(id: string) {
-    const updated = await this.prisma.delivery.update({
-      where: { id },
+    const result = await this.prisma.delivery.updateMany({
+      where: { id, status: { notIn: ["delivered", "cancelled"] } },
       data: { status: "cancelled" },
     });
+    if (result.count === 0) {
+      const delivery = await this.prisma.delivery.findUnique({
+        where: { id },
+        select: { id: true },
+      });
+      if (!delivery) throw new NotFoundException("Delivery not found");
+      throw new BadRequestException("A completed or cancelled delivery cannot be cancelled");
+    }
 
     this.dispatchGateway.broadcastStatusChange(id, "cancelled", {
       reason: "Cancelled by Admin",

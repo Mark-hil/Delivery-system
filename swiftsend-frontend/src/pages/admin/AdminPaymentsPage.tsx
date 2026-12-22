@@ -1,15 +1,16 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { StatusBadge, BadgeTone } from "@/components/Primitives";
-import { DataTable, Column, AddButton, IconAction } from "@/components/AdminWidgets";
+import { DataTable, Column, IconAction } from "@/components/AdminWidgets";
 import { FormModal, FormField } from "@/components/FormModal";
 import { useUI } from "@/context/UIContext";
 import * as api from "@/services/mockApi";
 import { AdminPaymentRow, PaymentStatus } from "@/services/mockApi";
 import { formatCedis } from "@/utils/formatters";
+import { AdminRecordDetail, AdminRecordModal } from "@/components/AdminRecordModal";
 
 const typeFilters = ["All", "Delivery payment", "Rider payout", "Refund"] as const;
-const statusOptions: PaymentStatus[] = ["Success", "Processing", "Pending", "Failed", "Rejected"];
+const statusOptions: PaymentStatus[] = ["Success", "Pending", "Failed"];
 const tones: Record<PaymentStatus, BadgeTone> = {
   Success: "green",
   Processing: "blue",
@@ -19,10 +20,6 @@ const tones: Record<PaymentStatus, BadgeTone> = {
 };
 
 const fields: FormField[] = [
-  { key: "trackingNumber", label: "Delivery tracking number (optional)", type: "text" },
-  { key: "user", label: "User / rider", type: "text" },
-  { key: "type", label: "Type", type: "select", options: ["Delivery payment", "Rider payout", "Refund"] },
-  { key: "amount", label: "Amount (GH₵)", type: "number" },
   { key: "status", label: "Status", type: "select", options: statusOptions },
 ];
 
@@ -32,9 +29,10 @@ export const AdminPaymentsPage: React.FC = () => {
   const [rows, setRows] = useState<AdminPaymentRow[] | null>(null);
   const [filter, setFilter] = useState<(typeof typeFilters)[number]>("All");
   const [search, setSearch] = useState("");
-  const [modal, setModal] = useState<{ mode: "add" | "edit"; row?: AdminPaymentRow } | null>(null);
+  const [modal, setModal] = useState<AdminPaymentRow | null>(null);
   const [saving, setSaving] = useState(false);
   const [processingId, setProcessingId] = useState<string | null>(null);
+  const [viewing, setViewing] = useState<{ reference: string; details: AdminRecordDetail[] } | null>(null);
 
   const load = () => api.fetchAdminPayments().then(setRows);
   useEffect(() => {
@@ -44,26 +42,36 @@ export const AdminPaymentsPage: React.FC = () => {
   const save = async (values: Record<string, any>) => {
     setSaving(true);
     try {
-      if (modal?.mode === "add") {
-        const tracking = values.trackingNumber?.trim() || undefined;
-        await api.createAdminPayment({
-          reference: tracking || `TXN-${Date.now().toString().slice(-6)}`,
-          trackingNumber: tracking,
-          user: values.user,
-          type: values.type ?? "Delivery payment",
-          amount: values.amount ?? 0,
-          status: values.status ?? "Pending",
-        });
-        toast("Transaction added.");
-      } else if (modal?.row) {
-        await api.updateAdminPaymentStatus(modal.row.id, values.status);
-        toast("Transaction updated.");
-      }
+      if (!modal) return;
+      await api.updateAdminPaymentStatus(modal.id, values.status);
+      toast("Transaction status updated.");
       await load();
       setModal(null);
+    } catch (error) {
+      toast(error instanceof Error ? error.message : "Could not update transaction.");
     } finally {
       setSaving(false);
     }
+  };
+
+  const view = (row: AdminPaymentRow) => {
+    setViewing({
+      reference: row.reference || row.id,
+      details: [
+        { label: "Reference", value: row.reference || row.id },
+        { label: "Gateway reference", value: row.transactionRef ?? "—" },
+        { label: "Type", value: row.type },
+        { label: "User", value: row.user },
+        { label: "Destination", value: row.destination ?? "—" },
+        { label: "Delivery tracking", value: row.trackingNumber ?? "—" },
+        { label: "Amount", value: formatCedis(row.amount) },
+        { label: "Fee", value: row.fee === undefined ? "—" : formatCedis(row.fee) },
+        { label: "Net amount", value: row.netAmount === undefined ? "—" : formatCedis(row.netAmount) },
+        { label: "Status", value: row.status },
+        { label: "Failure reason", value: row.failureReason ?? "—" },
+        { label: "Created", value: row.createdAt ? new Date(row.createdAt).toLocaleString() : "—" },
+      ],
+    });
   };
 
   const approvePayout = async (row: AdminPaymentRow) => {
@@ -110,19 +118,6 @@ export const AdminPaymentsPage: React.FC = () => {
     } finally {
       setProcessingId(null);
     }
-  };
-
-  const remove = async (row: AdminPaymentRow) => {
-    const ok = await confirm({
-      title: "Delete transaction",
-      message: `Remove ${row.reference || row.id}?`,
-      confirmLabel: "Delete",
-      destructive: true,
-    });
-    if (!ok) return;
-    await api.deleteAdminPayment(row.id);
-    toast("Transaction deleted.");
-    load();
   };
 
   const filtered = useMemo(() => {
@@ -275,14 +270,12 @@ export const AdminPaymentsPage: React.FC = () => {
           );
         }
 
-        if (r.type === "Rider payout") {
-          return null;
-        }
-
         return (
           <div className="table-actions">
-            <IconAction icon="✎" title="Edit" onClick={() => setModal({ mode: "edit", row: r })} />
-            <IconAction icon="🗑" color="var(--danger)" title="Delete" onClick={() => remove(r)} />
+            <IconAction icon="◉" title="View transaction details" onClick={() => view(r)} />
+            {r.type !== "Rider payout" && (
+              <IconAction icon="✎" title="Edit transaction status" onClick={() => setModal(r)} />
+            )}
           </div>
         );
       },
@@ -310,7 +303,6 @@ export const AdminPaymentsPage: React.FC = () => {
           <button type="button" className="filter-chip" onClick={load}>
             ↻ Refresh
           </button>
-          <AddButton label="New entry" onClick={() => setModal({ mode: "add" })} />
         </div>
       </div>
 
@@ -333,13 +325,19 @@ export const AdminPaymentsPage: React.FC = () => {
       <DataTable columns={columns} rows={filtered} />
 
       <FormModal
-        visible={!!modal}
-        title={modal?.mode === "add" ? "New transaction" : "Edit transaction"}
+        visible={Boolean(modal)}
+        title="Edit transaction status"
         fields={fields}
-        initialValues={modal?.row ?? { type: "Delivery payment", status: "Pending" }}
+        initialValues={modal ? { status: modal.status } : {}}
         onClose={() => setModal(null)}
         onSubmit={save}
         loading={saving}
+      />
+      <AdminRecordModal
+        visible={Boolean(viewing)}
+        title={viewing ? `Transaction · ${viewing.reference}` : "Transaction"}
+        details={viewing?.details ?? null}
+        onClose={() => setViewing(null)}
       />
     </div>
   );
