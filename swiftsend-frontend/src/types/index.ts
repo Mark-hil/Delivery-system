@@ -1,5 +1,13 @@
 export type UserRole = "customer" | "rider" | "admin";
 
+export interface PolicyAcceptance {
+  documentId: "customer-policy" | "rider-policy" | "privacy";
+  title: string;
+  version: string;
+  acceptedAt: string;
+  userAgent: string;
+}
+
 export interface CustomerUser {
   id: string;
   role: "customer";
@@ -7,6 +15,7 @@ export interface CustomerUser {
   phone: string;
   email: string;
   avatarInitials: string;
+  policyAcceptances?: PolicyAcceptance[];
 }
 
 export type DocumentKind =
@@ -40,6 +49,7 @@ export interface RiderUser {
   /** Live selfie captured during registration, for identity verification against
    * the uploaded ID — distinct from the ID documents themselves. Null until captured. */
   facePhotoUri: string | null;
+  policyAcceptances?: PolicyAcceptance[];
 }
 
 export interface AdminUser {

@@ -5,6 +5,7 @@ import { FormModal, FormField } from "@/components/FormModal";
 import { useUI } from "@/context/UIContext";
 import * as api from "@/services/mockApi";
 import { AdminUserRow } from "@/services/mockApi";
+import { PolicyAuditModal } from "@/components/PolicyAuditModal";
 
 const fields: FormField[] = [
   { key: "name", label: "Full name", type: "text" },
@@ -18,6 +19,7 @@ export const AdminUsersPage: React.FC = () => {
   const [users, setUsers] = useState<AdminUserRow[] | null>(null);
   const [modal, setModal] = useState<{ mode: "add" | "edit"; row?: AdminUserRow } | null>(null);
   const [saving, setSaving] = useState(false);
+  const [policyRow, setPolicyRow] = useState<AdminUserRow | null>(null);
 
   const load = () => api.fetchAdminUsers().then(setUsers);
   useEffect(() => {
@@ -63,6 +65,15 @@ export const AdminUsersPage: React.FC = () => {
     { key: "joined", header: "Joined", render: (r) => r.joined },
     { key: "status", header: "Status", render: (r) => <StatusBadge label={r.status} tone={r.status === "Active" ? "green" : "red"} /> },
     {
+      key: "policy",
+      header: "Policy",
+      render: (r) => (
+        <button type="button" className="link-text" style={{ background: "none", border: "none", fontSize: 12 }} onClick={() => setPolicyRow(r)}>
+          {r.policyAcceptances?.length ? `${r.policyAcceptances.length} accepted` : "View / missing"}
+        </button>
+      ),
+    },
+    {
       key: "actions",
       header: "",
       render: (r) => (
@@ -96,6 +107,7 @@ export const AdminUsersPage: React.FC = () => {
         onSubmit={save}
         loading={saving}
       />
+      <PolicyAuditModal name={policyRow?.name ?? ""} acceptances={policyRow?.policyAcceptances} onClose={() => setPolicyRow(null)} />
     </div>
   );
 };

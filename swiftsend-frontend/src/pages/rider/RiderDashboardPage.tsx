@@ -93,6 +93,19 @@ export const RiderDashboardPage: React.FC = () => {
           </div>
         )}
 
+        <div style={{ display: "flex", gap: 10, alignItems: "center", margin: "0 22px 14px", padding: 12, borderRadius: 14, background: "#F0FDF4", border: "1px solid #BBF7D0" }}>
+          <span style={{ fontSize: 20 }}>🛡️</span>
+          <div style={{ flex: 1 }}>
+            <div style={{ fontSize: 12, fontWeight: 700, color: "var(--green-dark)" }}>Safety &amp; trust</div>
+            <div style={{ fontSize: 10.5, color: "var(--ink-soft)", marginTop: 2 }}>
+              Face and required documents submitted · SOS available on every screen
+            </div>
+          </div>
+          <button type="button" className="link-text" style={{ background: "none", border: "none", fontSize: 11 }} onClick={() => navigate("/rider/profile")}>
+            View
+          </button>
+        </div>
+
         <button
           onClick={toggleOnline}
           style={{

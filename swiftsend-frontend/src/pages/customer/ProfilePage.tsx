@@ -3,6 +3,8 @@ import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/context/AuthContext";
 import { useUI } from "@/context/UIContext";
 import { CustomerUser } from "@/types";
+import { POLICY_DOCUMENTS } from "@/services/policy";
+import { PolicyModal } from "@/components/PolicyModal";
 
 const NOTIF_PREFS_KEY = "swiftsend_customer_notif_prefs";
 
@@ -31,6 +33,7 @@ export const ProfilePage: React.FC = () => {
   const [notifOpen, setNotifOpen] = useState(false);
   const [paymentMethodsOpen, setPaymentMethodsOpen] = useState(false);
   const [supportOpen, setSupportOpen] = useState(false);
+  const [policyModal, setPolicyModal] = useState<"customer" | "privacy" | null>(null);
   const [prefs, setPrefs] = useState<NotifPrefs>(loadNotifPrefs);
 
   const togglePref = (key: keyof NotifPrefs) => {
@@ -62,6 +65,8 @@ export const ProfilePage: React.FC = () => {
     { icon: "💳", label: "Payment Methods", action: () => setPaymentMethodsOpen(true) },
     { icon: "🔔", label: "Notification Settings", action: () => setNotifOpen(true) },
     { icon: "🎧", label: "Support", action: () => setSupportOpen(true) },
+    { icon: "📜", label: "Customer Policy", action: () => setPolicyModal("customer") },
+    { icon: "🔒", label: "Privacy Policy", action: () => setPolicyModal("privacy") },
   ];
 
   return (
@@ -193,6 +198,7 @@ export const ProfilePage: React.FC = () => {
           </div>
         </div>
       )}
+      <PolicyModal document={policyModal ? POLICY_DOCUMENTS[policyModal] : null} onClose={() => setPolicyModal(null)} />
     </div>
   );
 };

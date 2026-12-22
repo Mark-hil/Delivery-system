@@ -1,13 +1,16 @@
-import React from "react";
+import React, { useState } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { useUI } from "@/context/UIContext";
 import { RiderUser } from "@/types";
 import { daysUntil, formatDate } from "@/utils/formatters";
+import { POLICY_DOCUMENTS } from "@/services/policy";
+import { PolicyModal } from "@/components/PolicyModal";
 
 export const RiderProfilePage: React.FC = () => {
   const { session, signOut } = useAuth();
   const { toast, confirm } = useUI();
   const rider = session?.user as RiderUser;
+  const [policyModal, setPolicyModal] = useState<"rider" | "privacy" | null>(null);
 
   const handleLogout = async () => {
     const ok = await confirm({ title: "Log out", confirmLabel: "Log out", destructive: true });
@@ -42,6 +45,14 @@ export const RiderProfilePage: React.FC = () => {
             <div className="icon-wrap">⚙️</div>
             <span className="label">Settings</span>
           </button>
+          <button className="menu-row" onClick={() => setPolicyModal("rider")}>
+            <div className="icon-wrap">📜</div>
+            <span className="label">Rider Policy</span>
+          </button>
+          <button className="menu-row" onClick={() => setPolicyModal("privacy")}>
+            <div className="icon-wrap">🔒</div>
+            <span className="label">Privacy Policy</span>
+          </button>
           <button className="menu-row" style={{ borderBottom: "none" }} onClick={handleLogout}>
             <div className="icon-wrap">↪</div>
             <span className="label" style={{ color: "var(--danger)" }}>Logout</span>
@@ -50,6 +61,29 @@ export const RiderProfilePage: React.FC = () => {
       </div>
 
       <div className="rider-profile-section" style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+        <div>
+          <p className="section-label" style={{ margin: "6px 22px 8px", fontWeight: 600, fontSize: 13 }}>Safety &amp; trust</p>
+          <div className="card" style={{ margin: "0 22px" }}>
+            <div className="kv-row">
+              <span className="k">Face verification</span>
+              <span className="v" style={{ color: rider?.facePhotoUri ? "var(--green-dark)" : "var(--danger)" }}>
+                {rider?.facePhotoUri ? "Captured ✓" : "Not captured"}
+              </span>
+            </div>
+            {["idFront", "idBack", "drivingLicense", "insurance"].map((kind) => {
+              const document = rider?.documents.find((item) => item.kind === kind);
+              const expired = document?.expiresAt ? daysUntil(document.expiresAt) <= 0 : false;
+              return (
+                <div className="kv-row" key={kind}>
+                  <span className="k">{document?.label ?? kind}</span>
+                  <span className="v" style={{ color: document?.uri && !expired ? "var(--green-dark)" : "var(--danger)" }}>
+                    {document?.uri ? expired ? "Expired" : "Submitted / valid" : "Missing"}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
         <div>
           <p className="section-label" style={{ margin: "6px 22px 8px", fontWeight: 600, fontSize: 13 }}>Vehicle</p>
           <div className="card" style={{ margin: "0 22px" }}>
@@ -62,6 +96,7 @@ export const RiderProfilePage: React.FC = () => {
               <span className="v">{rider?.plateNumber}</span>
             </div>
           </div>
+          <PolicyModal document={policyModal ? POLICY_DOCUMENTS[policyModal] : null} onClose={() => setPolicyModal(null)} />
         </div>
 
         <div>

@@ -5,6 +5,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useRiderJob } from "@/context/RiderJobContext";
 import { useUI } from "@/context/UIContext";
 import { RiderUser } from "@/types";
+import { RiderSosButton } from "@/components/RiderSosButton";
 
 const tabs: { to: string; label: string; icon: IconName }[] = [
   { to: "/rider/dashboard", label: "Home", icon: "home" },
@@ -105,6 +106,7 @@ export const RiderLayout: React.FC = () => {
       <div className="page-scroll">
         <Outlet />
       </div>
+      <RiderSosButton />
     </div>
   );
 };

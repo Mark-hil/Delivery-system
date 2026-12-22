@@ -11,6 +11,8 @@ import { useAuth } from "@/context/AuthContext";
 import { useUI } from "@/context/UIContext";
 import * as api from "@/services/mockApi";
 import { RiderDocument } from "@/types";
+import { POLICY_DOCUMENTS, createPolicyAcceptance, recordPolicyAcceptances } from "@/services/policy";
+import { PolicyModal } from "@/components/PolicyModal";
 
 type Role = "customer" | "rider";
 
@@ -40,6 +42,9 @@ export const RegisterPage: React.FC = () => {
 
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(false);
+  const [agreedPolicy, setAgreedPolicy] = useState(false);
+  const [agreedPrivacy, setAgreedPrivacy] = useState(false);
+  const [policyModal, setPolicyModal] = useState<"customer" | "rider" | "privacy" | null>(null);
 
   const setDocumentUri = (kind: RiderDocument["kind"], uri: string) => {
     const expiresAt = new Date();
@@ -59,6 +64,8 @@ export const RegisterPage: React.FC = () => {
     if (!isRequired(confirmPassword)) next.confirmPassword = "Confirm your password";
     else if (password !== confirmPassword) next.confirmPassword = "Passwords do not match";
     if (role === "rider" && !isRequired(plateNumber)) next.plateNumber = "Plate number is required";
+    if (!agreedPolicy) next.policy = "You must accept the terms and delivery policy";
+    if (!agreedPrivacy) next.privacy = "You must accept the privacy policy";
     setErrors(next);
 
     if (role === "rider") {
@@ -76,11 +83,18 @@ export const RegisterPage: React.FC = () => {
 
     setLoading(true);
     try {
+      const rolePolicy = POLICY_DOCUMENTS[role];
+      const policyAcceptances = [
+        createPolicyAcceptance(rolePolicy),
+        createPolicyAcceptance(POLICY_DOCUMENTS.privacy),
+      ];
       if (role === "customer") {
-        const user = await api.customerRegister({ fullName, phone, email, password });
+        const user = await api.customerRegister({ fullName, phone, email, password, policyAcceptances });
+        recordPolicyAcceptances(user.id, policyAcceptances);
         await signInCustomer(user);
       } else {
-        const user = await api.riderRegister({ fullName, phone, email, password, vehicleType, plateNumber, documents, facePhotoUri: facePhotoUri! });
+        const user = await api.riderRegister({ fullName, phone, email, password, vehicleType, plateNumber, documents, facePhotoUri: facePhotoUri!, policyAcceptances });
+        recordPolicyAcceptances(user.id, policyAcceptances);
         await signInRider(user);
       }
       navigate("/", { replace: true });
@@ -157,9 +171,35 @@ export const RegisterPage: React.FC = () => {
         </>
       )}
 
+      <div style={{ padding: "12px 22px 0", display: "flex", flexDirection: "column", gap: 10 }}>
+        <label style={{ display: "flex", alignItems: "flex-start", gap: 9, fontSize: 12, lineHeight: 1.45 }}>
+          <input type="checkbox" checked={agreedPolicy} onChange={(event) => setAgreedPolicy(event.target.checked)} style={{ marginTop: 3 }} />
+          <span>
+            I agree to the{" "}
+            <button type="button" className="link-text" style={{ background: "none", border: "none", padding: 0, fontSize: "inherit" }} onClick={() => setPolicyModal(role)}>
+              {role === "rider" ? "Rider Terms & Operating Policy" : "Customer Terms & Delivery Policy"}
+            </button>
+            .
+          </span>
+        </label>
+        {errors.policy && <span style={{ color: "var(--danger)", fontSize: 11 }}>{errors.policy}</span>}
+        <label style={{ display: "flex", alignItems: "flex-start", gap: 9, fontSize: 12, lineHeight: 1.45 }}>
+          <input type="checkbox" checked={agreedPrivacy} onChange={(event) => setAgreedPrivacy(event.target.checked)} style={{ marginTop: 3 }} />
+          <span>
+            I agree to the{" "}
+            <button type="button" className="link-text" style={{ background: "none", border: "none", padding: 0, fontSize: "inherit" }} onClick={() => setPolicyModal("privacy")}>
+              Privacy Policy
+            </button>
+            .
+          </span>
+        </label>
+        {errors.privacy && <span style={{ color: "var(--danger)", fontSize: 11 }}>{errors.privacy}</span>}
+      </div>
+
       <div style={{ padding: "10px 22px 0" }}>
         <Button label={role === "customer" ? "Create account" : "Submit for review"} onClick={submit} loading={loading} />
       </div>
+      <PolicyModal document={policyModal ? POLICY_DOCUMENTS[policyModal] : null} onClose={() => setPolicyModal(null)} />
     </AuthDesktopShell>
   );
 };

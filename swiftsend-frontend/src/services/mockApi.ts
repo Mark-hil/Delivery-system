@@ -1,4 +1,5 @@
 import { mockDelay } from "@/utils/mockDelay";
+import { getPolicyAcceptances } from "@/services/policy";
 import {
   AdminUser,
   CustomerUser,
@@ -7,6 +8,7 @@ import {
   OtpChallenge,
   RiderDocument,
   RiderUser,
+  PolicyAcceptance,
 } from "@/types";
 
 /**
@@ -478,6 +480,7 @@ export async function customerRegister(input: {
   phone: string;
   email: string;
   password: string;
+  policyAcceptances?: import("@/types").PolicyAcceptance[];
 }): Promise<CustomerUser> {
   const res = await apiCall<{ user: CustomerUser; tokens?: { accessToken?: string; refreshToken?: string } }>(
     "/auth/customer/register",
@@ -507,6 +510,7 @@ export async function riderRegister(input: {
   plateNumber: string;
   documents: RiderDocument[];
   facePhotoUri: string;
+  policyAcceptances?: import("@/types").PolicyAcceptance[];
 }): Promise<RiderUser> {
   const res = await apiCall<{ user: RiderUser; tokens?: { accessToken?: string; refreshToken?: string } }>(
     "/auth/rider/register",
@@ -1813,6 +1817,7 @@ export interface AdminUserRow {
   deliveries: number;
   joined: string;
   status: "Active" | "Suspended";
+  policyAcceptances?: PolicyAcceptance[];
 }
 
 let adminUsersDb: AdminUserRow[] = [
@@ -1830,7 +1835,7 @@ export async function fetchAdminUsers(): Promise<AdminUserRow[]> {
       email: string;
       status: "Active" | "Suspended";
       createdAt: string;
-      details?: { trips?: number } | null;
+      details?: { trips?: number; policyAcceptances?: PolicyAcceptance[] } | null;
     }>
   >("/admin/users?role=customer");
   if (res.ok) {
@@ -1842,6 +1847,7 @@ export async function fetchAdminUsers(): Promise<AdminUserRow[]> {
       deliveries: u.details?.trips ?? 0,
       joined: new Date(u.createdAt).toLocaleDateString("en-GB", { month: "short", year: "numeric" }),
       status: u.status,
+      policyAcceptances: u.details?.policyAcceptances ?? getPolicyAcceptances(u.id),
     }));
     return [...adminUsersDb];
   }
@@ -1944,6 +1950,7 @@ export interface AdminRiderRow {
   rating: number | "New";
   approvalStatus: RiderApprovalStatus;
   facePhotoUri: string | null;
+  policyAcceptances?: PolicyAcceptance[];
 }
 
 // Approval status lives in its own map rather than on RiderUser itself —
@@ -1969,6 +1976,7 @@ function toAdminRiderRow(r: RiderUser): AdminRiderRow {
     rating: r.rating || "New",
     approvalStatus: approvalStatusFor(r),
     facePhotoUri: r.facePhotoUri,
+    policyAcceptances: r.policyAcceptances ?? getPolicyAcceptances(r.id),
   };
 }
 
@@ -1986,6 +1994,7 @@ export async function fetchAdminRiders(): Promise<AdminRiderRow[]> {
       facePhotoUri: string | null;
       hasExpiredDoc: boolean;
       documents?: Array<{ isVerified?: boolean }>;
+      policyAcceptances?: PolicyAcceptance[];
     }>
   >("/admin/riders");
   if (res.ok) {
@@ -2004,6 +2013,7 @@ export async function fetchAdminRiders(): Promise<AdminRiderRow[]> {
       rating: r.rating || "New",
       approvalStatus: r.approvalStatus,
       facePhotoUri: r.facePhotoUri,
+      policyAcceptances: r.policyAcceptances,
     }));
   }
 
@@ -2562,6 +2572,7 @@ export type AdminNotificationCategory =
   | "payout"
   | "rider_approval"
   | "document"
+  | "sos"
   | "user";
 export type AdminNotificationSeverity = "info" | "success" | "warning" | "urgent";
 
@@ -2574,6 +2585,49 @@ export interface AdminNotificationItem {
   message: string;
   createdAt: string;
   linkTo: string;
+}
+
+export interface RiderSosAlert {
+  id: string;
+  riderId: string;
+  riderName: string;
+  riderPhone: string;
+  lat: number | null;
+  lng: number | null;
+  locationLabel: string | null;
+  createdAt: string;
+}
+
+const SOS_STORAGE_KEY = "swiftsend:rider-sos-alerts";
+
+export async function triggerRiderSos(input: Omit<RiderSosAlert, "id" | "createdAt">): Promise<RiderSosAlert> {
+  const alert: RiderSosAlert = {
+    ...input,
+    id: `sos-${Date.now()}`,
+    createdAt: new Date().toISOString(),
+  };
+  try {
+    await apiCall("/rider/sos", { method: "POST", body: JSON.stringify(alert) });
+  } catch {
+    // The local alert remains available to superadmin fallback notifications.
+  }
+  try {
+    const raw = localStorage.getItem(SOS_STORAGE_KEY);
+    const existing = raw ? (JSON.parse(raw) as RiderSosAlert[]) : [];
+    localStorage.setItem(SOS_STORAGE_KEY, JSON.stringify([alert, ...existing].slice(0, 50)));
+  } catch {
+    // Ignore browser storage restrictions.
+  }
+  return alert;
+}
+
+export function fetchLocalRiderSosAlerts(): RiderSosAlert[] {
+  try {
+    const raw = localStorage.getItem(SOS_STORAGE_KEY);
+    return raw ? (JSON.parse(raw) as RiderSosAlert[]) : [];
+  } catch {
+    return [];
+  }
 }
 
 export async function fetchAdminNotifications(): Promise<AdminNotificationItem[]> {
@@ -2751,6 +2805,25 @@ export async function fetchAdminNotifications(): Promise<AdminNotificationItem[]
         linkTo: "/admin/users",
       });
     }
+  }
+
+  // Rider safety alerts initiated from the SOS control.
+  for (const alert of fetchLocalRiderSosAlerts()) {
+    const location = alert.locationLabel
+      ? `${alert.locationLabel}${alert.lat !== null && alert.lng !== null ? ` (${alert.lat.toFixed(5)}, ${alert.lng.toFixed(5)})` : ""}`
+      : alert.lat !== null && alert.lng !== null
+      ? `${alert.lat.toFixed(5)}, ${alert.lng.toFixed(5)}`
+      : "Location unavailable";
+    push({
+      id: alert.id,
+      source: "rider",
+      category: "sos",
+      severity: "urgent",
+      title: `SOS Alert: ${alert.riderName}`,
+      message: `${alert.riderPhone} · ${location}`,
+      createdAt: alert.createdAt,
+      linkTo: "/admin/riders",
+    });
   }
 
   const severityWeight: Record<AdminNotificationSeverity, number> = {

@@ -5,6 +5,7 @@ import { FormModal, FormField } from "@/components/FormModal";
 import { useUI } from "@/context/UIContext";
 import * as api from "@/services/mockApi";
 import { AdminRiderRow } from "@/services/mockApi";
+import { PolicyAuditModal } from "@/components/PolicyAuditModal";
 
 const fields: FormField[] = [
   { key: "name", label: "Full name", type: "text" },
@@ -22,6 +23,7 @@ export const AdminRidersPage: React.FC = () => {
   const [riders, setRiders] = useState<AdminRiderRow[] | null>(null);
   const [editRow, setEditRow] = useState<AdminRiderRow | null>(null);
   const [saving, setSaving] = useState(false);
+  const [policyRow, setPolicyRow] = useState<AdminRiderRow | null>(null);
 
   const load = () => api.fetchAdminRiders().then(setRiders);
   useEffect(() => {
@@ -78,9 +80,28 @@ export const AdminRidersPage: React.FC = () => {
     },
     { key: "name", header: "Rider", render: (r) => r.name },
     { key: "vehicle", header: "Vehicle", render: (r) => r.vehicle },
+    {
+      key: "safety",
+      header: "Safety",
+      render: (r) => (
+        <StatusBadge
+          label={r.facePhotoUri ? "Face + documents" : "Documents only"}
+          tone={r.facePhotoUri ? "green" : "orange"}
+        />
+      ),
+    },
     { key: "docsStatus", header: "Documents", render: (r) => <StatusBadge label={r.docsStatus} tone={docTones[r.docsStatus]} /> },
     { key: "approvalStatus", header: "Approval", render: (r) => <StatusBadge label={r.approvalStatus} tone={approvalTones[r.approvalStatus]} /> },
     { key: "rating", header: "Rating", render: (r) => String(r.rating) },
+    {
+      key: "policy",
+      header: "Policy",
+      render: (r) => (
+        <button type="button" className="link-text" style={{ background: "none", border: "none", fontSize: 12 }} onClick={() => setPolicyRow(r)}>
+          {r.policyAcceptances?.length ? `${r.policyAcceptances.length} accepted` : "View / missing"}
+        </button>
+      ),
+    },
     {
       key: "actions",
       header: "",
@@ -108,6 +129,7 @@ export const AdminRidersPage: React.FC = () => {
       <DataTable columns={columns} rows={riders} />
 
       <FormModal visible={!!editRow} title="Edit rider" fields={fields} initialValues={editRow ?? {}} onClose={() => setEditRow(null)} onSubmit={save} loading={saving} />
+      <PolicyAuditModal name={policyRow?.name ?? ""} acceptances={policyRow?.policyAcceptances} onClose={() => setPolicyRow(null)} />
     </div>
   );
 };
