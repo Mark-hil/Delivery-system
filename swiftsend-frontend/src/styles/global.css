@@ -874,6 +874,10 @@ a {
 .icon-action {
   width: 34px;
   height: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
   border: 1px solid var(--line);
   border-radius: 10px;
   background: var(--bg);
@@ -2297,23 +2301,91 @@ tbody tr:last-child td {
 
 .table-actions {
   display: flex;
+  align-items: center;
   gap: 6px;
+  flex-wrap: nowrap;
 }
 
-.icon-action {
-  width: 28px;
-  height: 28px;
-  border-radius: 8px;
-  background: var(--bg);
-  border: none;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 13px;
-  color: var(--ink-soft);
-}
-.icon-action:hover {
-  background: var(--line);
+@media (max-width: 767px) {
+  .table-wrap {
+    margin: 14px 16px;
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    overflow: visible;
+  }
+
+  .table-wrap table,
+  .table-wrap thead,
+  .table-wrap tbody,
+  .table-wrap tr,
+  .table-wrap td {
+    display: block;
+    width: 100%;
+  }
+
+  .table-wrap thead {
+    display: none;
+  }
+
+  .table-wrap tbody tr {
+    background: var(--white);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    padding: 10px 14px;
+    margin-bottom: 12px;
+    box-shadow: var(--shadow-sm);
+  }
+
+  .table-wrap tbody td {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 0;
+    border-bottom: 1px dashed #eef1f4;
+    white-space: normal;
+    text-align: right;
+  }
+
+  .table-wrap tbody td::before {
+    content: attr(data-label);
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--ink-soft);
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    text-align: left;
+    flex-shrink: 0;
+  }
+
+  .table-wrap tbody td:last-child {
+    border-bottom: none;
+  }
+
+  .table-wrap tbody td[data-actions="true"] {
+    padding-top: 10px;
+    margin-top: 4px;
+    border-top: 1px solid var(--line);
+    border-bottom: none;
+    justify-content: space-between;
+  }
+
+  .table-wrap tbody td[data-actions="true"] .table-actions {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+
+  .table-wrap tbody td[colspan] {
+    display: block;
+    text-align: center;
+    border-bottom: none;
+  }
+
+  .table-wrap tbody td[colspan]::before {
+    display: none;
+  }
 }
 
 .admin-toolbar {

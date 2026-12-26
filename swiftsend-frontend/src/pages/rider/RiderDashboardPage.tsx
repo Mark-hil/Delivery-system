@@ -162,6 +162,7 @@ export const RiderDashboardPage: React.FC = () => {
             display: "flex",
             alignItems: "center",
             justifyContent: "space-between",
+            flexWrap: "wrap",
             gap: 10,
           }}
         >

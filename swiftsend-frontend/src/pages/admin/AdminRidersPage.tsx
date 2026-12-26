@@ -30,7 +30,7 @@ function isSafeMediaUri(uri: string | null): uri is string {
 }
 
 export const AdminRidersPage: React.FC = () => {
-  const { toast } = useUI();
+  const { toast, confirm } = useUI();
   const [riders, setRiders] = useState<AdminRiderRow[] | null>(null);
   const [editRow, setEditRow] = useState<AdminRiderRow | null>(null);
   const [saving, setSaving] = useState(false);
@@ -67,6 +67,22 @@ export const AdminRidersPage: React.FC = () => {
       toast(`${row.name}'s documents were re-verified.`);
     } catch (error) {
       toast(error instanceof Error ? error.message : "Could not verify rider documents.");
+    }
+  };
+  const remove = async (row: AdminRiderRow) => {
+    const ok = await confirm({
+      title: "Delete rider",
+      message: `Remove ${row.name} from the platform? This cannot be undone.`,
+      confirmLabel: "Delete",
+      destructive: true,
+    });
+    if (!ok) return;
+    try {
+      await api.deleteAdminRider(row.id, row.userId);
+      toast("Rider deleted.");
+      await load();
+    } catch (error) {
+      toast(error instanceof Error ? error.message : "Could not delete rider.");
     }
   };
   const save = async (values: Record<string, any>) => {
@@ -159,13 +175,14 @@ export const AdminRidersPage: React.FC = () => {
     },
     {
       key: "actions",
-      header: "",
+      header: "Actions",
       render: (r) => (
         <div className="table-actions">
           <IconAction icon="view" title="View rider details and documents" onClick={() => view(r)} />
           <IconAction icon="edit" title="Edit rider" onClick={() => setEditRow(r)} />
+          <IconAction icon="delete" title="Delete rider" onClick={() => remove(r)} />
           {r.approvalStatus !== "Approved" && (
-            <IconAction icon="approve" color="var(--green-dark)" title="Approve rider" onClick={() => approve(r)} />
+            <IconAction icon="approve" title="Approve rider" onClick={() => approve(r)} />
           )}
           {r.approvalStatus !== "Suspended" && (
             <IconAction icon="pause" color="var(--warning)" title="Deactivate rider" onClick={() => suspend(r)} />

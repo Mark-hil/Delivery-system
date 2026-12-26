@@ -183,7 +183,7 @@ export const AdminDeliveriesPage: React.FC = () => {
     { key: "amount", header: "Amount", render: (r) => <strong>{formatCedis(r.amount)}</strong> },
     {
       key: "actions",
-      header: "",
+      header: "Actions",
       render: (r) => (
         <div className="table-actions">
           <IconAction icon="view" title="View delivery details" onClick={() => view(r)} />

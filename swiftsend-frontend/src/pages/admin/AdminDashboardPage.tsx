@@ -1,13 +1,19 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { KpiCard, Panel, BarChart, ShareMeterList, DataTable, Column } from "@/components/AdminWidgets";
+import { KpiCard, Panel, BarChart, ShareMeterList, DataTable, Column, IconAction } from "@/components/AdminWidgets";
 import { Icon } from "@/components/Icon";
 import { StatusBadge, BadgeTone } from "@/components/Primitives";
+import { AdminRecordDetail, AdminRecordModal } from "@/components/AdminRecordModal";
+import { FormModal } from "@/components/FormModal";
+import { useUI } from "@/context/UIContext";
 import * as api from "@/services/mockApi";
+import { AdminDeliveryStatus, AdminRiderRow } from "@/services/mockApi";
 import { formatCedis } from "@/utils/formatters";
 
 type Overview = api.AdminOverviewData;
 type Delivery = api.AdminDeliveryRow;
+
+const statusOptions: AdminDeliveryStatus[] = ["Pending", "Arriving", "In transit", "Delivered", "Cancelled"];
 
 const statusTones: Record<string, BadgeTone> = {
   "In transit": "blue",
@@ -19,19 +25,26 @@ const statusTones: Record<string, BadgeTone> = {
 
 export const AdminDashboardPage: React.FC = () => {
   const navigate = useNavigate();
+  const { toast, confirm } = useUI();
   const [overview, setOverview] = useState<Overview | null>(null);
   const [deliveries, setDeliveries] = useState<Delivery[]>([]);
+  const [riders, setRiders] = useState<AdminRiderRow[]>([]);
   const [refreshing, setRefreshing] = useState(false);
+  const [viewing, setViewing] = useState<{ trackingNumber: string; details: AdminRecordDetail[] } | null>(null);
+  const [editing, setEditing] = useState<Delivery | null>(null);
+  const [saving, setSaving] = useState(false);
 
   const load = useCallback(async () => {
     setRefreshing(true);
     try {
-      const [ov, dels] = await Promise.all([
+      const [ov, dels, riderRows] = await Promise.all([
         api.fetchAdminOverview(),
         api.fetchAdminDeliveries(),
+        api.fetchAdminRiders(),
       ]);
       setOverview(ov);
       setDeliveries(dels);
+      setRiders(riderRows);
     } finally {
       setRefreshing(false);
     }
@@ -40,6 +53,65 @@ export const AdminDashboardPage: React.FC = () => {
   useEffect(() => {
     load();
   }, [load]);
+
+  const viewDelivery = (row: Delivery) => {
+    setViewing({
+      trackingNumber: row.trackingNumber,
+      details: [
+        { label: "Tracking number", value: row.trackingNumber },
+        { label: "Status", value: row.status },
+        { label: "Customer", value: row.customerName },
+        { label: "Customer phone", value: row.customerPhone },
+        { label: "Pickup", value: row.pickupAddress ?? row.route.split(" → ")[0] },
+        { label: "Drop-off", value: row.dropoffAddress ?? row.route.split(" → ")[1] },
+        { label: "Rider", value: row.rider },
+        { label: "Amount", value: formatCedis(row.amount) },
+        { label: "Created", value: row.createdAt ? new Date(row.createdAt).toLocaleString() : "—" },
+      ],
+    });
+  };
+
+  const editDelivery = (row: Delivery) => {
+    const assignedRider = row.riderId
+      ? riders.find((rider) => rider.id === row.riderId)
+      : riders.find((rider) => rider.name.split(" ")[0] === row.rider.split(" ")[0]);
+    setEditing({ ...row, riderId: assignedRider?.id ?? row.riderId ?? null });
+  };
+
+  const saveEdit = async (values: Record<string, any>) => {
+    if (!editing) return;
+    setSaving(true);
+    try {
+      await api.updateAdminDelivery(editing.id, {
+        status: values.status,
+        riderId: values.riderId || null,
+      });
+      toast("Delivery updated.");
+      setEditing(null);
+      await load();
+    } catch (error) {
+      toast(error instanceof Error ? error.message : "Could not update delivery.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const cancelDelivery = async (row: Delivery) => {
+    const ok = await confirm({
+      title: "Cancel delivery",
+      message: `Cancel delivery ${row.trackingNumber}? The delivery record will be retained for audit history.`,
+      confirmLabel: "Cancel delivery",
+      destructive: true,
+    });
+    if (!ok) return;
+    try {
+      await api.cancelAdminDelivery(row.id);
+      toast("Delivery cancelled.");
+      await load();
+    } catch (error) {
+      toast(error instanceof Error ? error.message : "Could not cancel delivery.");
+    }
+  };
 
   if (!overview) {
     return (
@@ -82,6 +154,19 @@ export const AdminDashboardPage: React.FC = () => {
       render: (r) => <StatusBadge label={r.status} tone={statusTones[r.status] ?? "gray"} />,
     },
     { key: "amount", header: "Amount", render: (r) => <strong>{formatCedis(r.amount)}</strong> },
+    {
+      key: "actions",
+      header: "Actions",
+      render: (r) => (
+        <div className="table-actions">
+          <IconAction icon="view" title="View delivery details" onClick={() => viewDelivery(r)} />
+          <IconAction icon="edit" title="Edit delivery status or rider" onClick={() => editDelivery(r)} />
+          {r.status !== "Delivered" && r.status !== "Cancelled" && (
+            <IconAction icon="cancel" color="var(--danger)" title="Cancel delivery" onClick={() => cancelDelivery(r)} />
+          )}
+        </div>
+      ),
+    },
   ];
 
   const totalDeliveriesCount = overview.statusBreakdown.reduce((s, item) => s + item.count, 0) || 1;
@@ -249,6 +334,31 @@ export const AdminDashboardPage: React.FC = () => {
         </button>
       </div>
       <DataTable columns={columns} rows={deliveries.slice(0, 10)} />
+
+      <AdminRecordModal
+        visible={Boolean(viewing)}
+        title={viewing ? `Delivery · ${viewing.trackingNumber}` : "Delivery"}
+        details={viewing?.details ?? null}
+        onClose={() => setViewing(null)}
+      />
+      <FormModal
+        visible={Boolean(editing)}
+        title="Edit delivery"
+        fields={[
+          { key: "status", label: "Status", type: "select", options: statusOptions },
+          {
+            key: "riderId",
+            label: "Assigned rider",
+            type: "select",
+            options: ["", ...riders.map((rider) => rider.id)],
+            optionLabels: { "": "Unassigned", ...Object.fromEntries(riders.map((rider) => [rider.id, rider.name])) },
+          },
+        ]}
+        initialValues={editing ? { status: editing.status, riderId: editing.riderId ?? "" } : {}}
+        onClose={() => setEditing(null)}
+        onSubmit={saveEdit}
+        loading={saving}
+      />
     </div>
   );
 };

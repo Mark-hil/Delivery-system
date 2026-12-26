@@ -252,6 +252,7 @@ export const EarningsPage: React.FC = () => {
                 style={{
                   display: "flex",
                   gap: 22,
+                  flexWrap: "wrap",
                   paddingTop: 12,
                   borderTop: "1px solid rgba(255,255,255,0.12)",
                 }}
@@ -421,30 +422,12 @@ export const EarningsPage: React.FC = () => {
         <div
           className="modal-backdrop"
           onClick={() => !submitting && setWithdrawOpen(false)}
-          style={{
-            position: "fixed",
-            inset: 0,
-            background: "rgba(15, 23, 42, 0.55)",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            zIndex: 1000,
-            padding: 16,
-          }}
         >
           <form
+            className="modal-sheet"
             onSubmit={submitWithdrawal}
             onClick={(e) => e.stopPropagation()}
-            style={{
-              width: "100%",
-              maxWidth: 440,
-              background: "white",
-              borderRadius: 22,
-              padding: 22,
-              boxShadow: "0 20px 50px rgba(0,0,0,0.22)",
-              maxHeight: "90vh",
-              overflowY: "auto",
-            }}
+            style={{ maxWidth: 440 }}
           >
             <div
               style={{

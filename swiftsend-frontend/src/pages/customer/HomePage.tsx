@@ -131,7 +131,7 @@ export const HomePage: React.FC = () => {
             </span>
           </button>
 
-          <div className="quick-actions-grid" style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 10, padding: "0 22px" }}>
+          <div className="quick-actions-grid">
             {quickActions.map((q) => (
               <button
                 key={q.label}
@@ -202,8 +202,7 @@ export const HomePage: React.FC = () => {
               <button
                 key={r.id}
                 type="button"
-                className="row-list-item"
-                style={{ textAlign: "left", width: "calc(100% - 44px)" }}
+                className="row-list-item home-recent-card"
                 onClick={() => navigate("/customer/orders")}
               >
                 <div className="icon">{initialsOf(r.route.split("→")[1] || r.route) || "SS"}</div>

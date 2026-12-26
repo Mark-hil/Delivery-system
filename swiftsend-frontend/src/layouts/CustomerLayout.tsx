@@ -37,14 +37,19 @@ export const CustomerLayout: React.FC = () => {
             <img className="mark" src="/logo-mark.png" alt="SwiftSend" />
             <span className="name">SwiftSend</span>
           </div>
-          <span className="mobile-header-pill customer-header-profile">
+          <button
+            type="button"
+            className="mobile-header-pill customer-header-profile"
+            onClick={() => navigate("/customer/profile")}
+            aria-label="Open customer profile"
+          >
             <ProfileAvatar
               name={customer?.fullName ?? ""}
               photoUrl={customer?.profilePhotoUrl}
-              size={26}
+              size={24}
             />
-            Customer
-          </span>
+            <span>{customer?.fullName?.split(" ")[0] || "Profile"}</span>
+          </button>
         </div>
 
         <nav className="bottom-nav">

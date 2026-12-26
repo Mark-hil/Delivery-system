@@ -112,13 +112,13 @@ export const AdminUsersPage: React.FC = () => {
     },
     {
       key: "actions",
-      header: "",
+      header: "Actions",
       render: (r) => (
         <div className="table-actions">
           <IconAction icon="view" title="View customer details" onClick={() => view(r)} />
           <IconAction icon="edit" title="Edit customer" onClick={() => setModal({ mode: "edit", row: r })} />
           <IconAction icon={r.status === "Active" ? "pause" : "play"} color="var(--warning)" title="Toggle status" onClick={() => toggleStatus(r)} />
-          <IconAction icon="delete" color="var(--danger)" title="Delete customer" onClick={() => remove(r)} />
+          <IconAction icon="delete" title="Delete customer" onClick={() => remove(r)} />
         </div>
       ),
     },

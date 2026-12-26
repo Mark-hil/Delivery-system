@@ -1,5 +1,5 @@
 import React from "react";
-import { NavLink, Outlet } from "react-router-dom";
+import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import { Icon, IconName } from "@/components/Icon";
 import { useAuth } from "@/context/AuthContext";
 import { useRiderJob } from "@/context/RiderJobContext";
@@ -15,6 +15,7 @@ const tabs: { to: string; label: string; icon: IconName }[] = [
 ];
 
 export const RiderLayout: React.FC = () => {
+  const navigate = useNavigate();
   const { session, signOut } = useAuth();
   const { isOnline, toggleOnline } = useRiderJob();
   const { confirm } = useUI();
@@ -38,16 +39,29 @@ export const RiderLayout: React.FC = () => {
             <img className="mark" src="/logo-mark.png" alt="SwiftSend" />
             <span className="name">SwiftSend</span>
           </div>
-          <span
-            className="mobile-header-pill"
-            style={{
-              background: isOnline ? "var(--green-soft)" : "var(--bg)",
-              color: isOnline ? "var(--green-dark)" : "var(--ink-soft)",
-              border: "1px solid var(--line)",
-            }}
-          >
-            {isOnline ? "● Online" : "○ Offline"}
-          </span>
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <button
+              type="button"
+              className="mobile-header-pill"
+              onClick={toggleOnline}
+              style={{
+                background: isOnline ? "var(--green-soft)" : "var(--bg)",
+                color: isOnline ? "var(--green-dark)" : "var(--ink-soft)",
+                border: "1px solid var(--line)",
+              }}
+            >
+              {isOnline ? "● Online" : "○ Offline"}
+            </button>
+            <button
+              type="button"
+              className="mobile-header-pill"
+              onClick={() => navigate("/rider/profile")}
+              aria-label="Open rider profile"
+              style={{ background: "transparent", border: "none", padding: 0 }}
+            >
+              <ProfileAvatar name={rider?.fullName ?? ""} photoUrl={rider?.profilePhotoUrl} size={30} />
+            </button>
+          </div>
         </div>
 
         <nav className="bottom-nav">

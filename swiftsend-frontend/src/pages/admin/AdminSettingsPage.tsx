@@ -217,7 +217,7 @@ export const AdminSettingsPage: React.FC = () => {
         </div>
       </div>
 
-      <div style={{ padding: "0 28px" }}>
+      <div className="admin-settings-body">
         <div className="card admin-profile-card">
           <div className="admin-profile-card-copy">
             <strong>My profile</strong>
@@ -322,7 +322,7 @@ export const AdminSettingsPage: React.FC = () => {
               </span>
             )}
           </div>
-          <div style={{ display: "flex", gap: 16, fontSize: 12.5 }}>
+          <div style={{ display: "flex", gap: 16, fontSize: 12.5, flexWrap: "wrap" }}>
             <div><span className="muted">Customer pays: </span><strong>{formatCedis(previewTotal)}</strong></div>
             <div><span className="muted">Rider gets: </span><strong>{formatCedis(previewRider)}</strong></div>
             <div><span className="muted">Platform keeps: </span><strong>{formatCedis(previewPlatform)}</strong></div>

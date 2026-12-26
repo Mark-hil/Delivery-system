@@ -75,6 +75,23 @@ export const AdminPaymentsPage: React.FC = () => {
     });
   };
 
+  const remove = async (row: AdminPaymentRow) => {
+    const ok = await confirm({
+      title: "Delete transaction",
+      message: `Remove transaction ${row.reference || row.id}?`,
+      confirmLabel: "Delete",
+      destructive: true,
+    });
+    if (!ok) return;
+    try {
+      await api.deleteAdminPayment(row.id);
+      toast("Transaction deleted.");
+      await load();
+    } catch (error) {
+      toast(error instanceof Error ? error.message : "Could not delete transaction.");
+    }
+  };
+
   const approvePayout = async (row: AdminPaymentRow) => {
     if (!row.withdrawalId) return;
     const netLabel = formatCedis(row.netAmount ?? row.amount);
@@ -224,7 +241,7 @@ export const AdminPaymentsPage: React.FC = () => {
     },
     {
       key: "actions",
-      header: "",
+      header: "Actions",
       render: (r) => {
         const isPendingPayout =
           r.type === "Rider payout" && r.status === "Pending" && Boolean(r.withdrawalId);
@@ -233,6 +250,7 @@ export const AdminPaymentsPage: React.FC = () => {
         if (isPendingPayout) {
           return (
             <div className="table-actions" style={{ gap: 6 }}>
+              <IconAction icon="view" title="View payout details" onClick={() => view(r)} />
               <button
                 type="button"
                 disabled={busy}
@@ -283,6 +301,7 @@ export const AdminPaymentsPage: React.FC = () => {
             {r.type !== "Rider payout" && (
               <IconAction icon="edit" title="Edit transaction status" onClick={() => setModal(r)} />
             )}
+            <IconAction icon="delete" title="Delete transaction" onClick={() => remove(r)} />
           </div>
         );
       },

@@ -205,10 +205,16 @@ export function DataTable<T extends { id: string }>({
           </tr>
         </thead>
         <tbody>
-          {rows.map((row) => (
+            {rows.map((row) => (
             <tr key={row.id} className={highlightId && row.id === highlightId ? "table-row-highlight" : undefined}>
               {columns.map((c) => (
-                <td key={c.key}>{c.render(row)}</td>
+                <td
+                  key={c.key}
+                  data-label={c.header || "Actions"}
+                  data-actions={c.key === "actions" ? "true" : undefined}
+                >
+                  {c.render(row)}
+                </td>
               ))}
             </tr>
           ))}
