@@ -4,6 +4,7 @@ import { StatusBadge, BadgeTone } from "@/components/Primitives";
 import * as api from "@/services/mockApi";
 import { AdminNotificationItem } from "@/services/mockApi";
 import { formatDateTime } from "@/utils/formatters";
+import { Icon } from "@/components/Icon";
 
 export const ADMIN_READ_NOTIFS_KEY = "swiftsend_admin_read_notifs_v1";
 
@@ -124,12 +125,13 @@ export const AdminNotificationsPage: React.FC = () => {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
-          <button type="button" className="filter-chip" onClick={load} disabled={refreshing}>
-            {refreshing ? "Refreshing…" : "↻ Refresh"}
+          <button type="button" className="filter-chip" onClick={load} disabled={refreshing} style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+            <Icon name="refresh" size={13} />
+            {refreshing ? "Refreshing…" : "Refresh"}
           </button>
           {unreadCount > 0 && (
             <button type="button" className="add-btn" onClick={markAllRead}>
-              ✓ Mark all read
+              <Icon name="approve" size={14} color="#ffffff" /> Mark all read
             </button>
           )}
         </div>
@@ -185,7 +187,7 @@ export const AdminNotificationsPage: React.FC = () => {
                 }}
               >
                 <div className="admin-notif-icon">
-                  {n.source === "customer" ? "👤" : "🏍"}
+                  <Icon name={n.source === "customer" ? "users" : "rider"} size={18} />
                 </div>
                 <div className="admin-notif-body">
                   <div className="admin-notif-top">

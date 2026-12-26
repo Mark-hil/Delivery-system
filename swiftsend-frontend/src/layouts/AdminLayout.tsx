@@ -7,16 +7,18 @@ import { AdminNotificationItem } from "@/services/mockApi";
 import { showLocalNotification } from "@/services/notifications";
 import { loadReadNotifIds, saveReadNotifIds } from "@/pages/admin/AdminNotificationsPage";
 import { formatDateTime } from "@/utils/formatters";
+import { Icon, IconName } from "@/components/Icon";
+import { ProfileAvatar } from "@/components/ProfilePhoto";
 
-const modules = [
-  { to: "/admin/dashboard", label: "Dashboard", icon: "📊" },
-  { to: "/admin/notifications", label: "Notifications", icon: "🔔" },
-  { to: "/admin/users", label: "Users", icon: "👥" },
-  { to: "/admin/riders", label: "Riders", icon: "🏍" },
-  { to: "/admin/deliveries", label: "Deliveries", icon: "📦" },
-  { to: "/admin/payments", label: "Payments", icon: "💳" },
-  { to: "/admin/reports", label: "Reports", icon: "📈" },
-  { to: "/admin/settings", label: "Settings", icon: "⚙️" },
+const modules: { to: string; label: string; icon: IconName }[] = [
+  { to: "/admin/dashboard", label: "Dashboard", icon: "dashboard" },
+  { to: "/admin/notifications", label: "Notifications", icon: "notifications" },
+  { to: "/admin/users", label: "Users", icon: "users" },
+  { to: "/admin/riders", label: "Riders", icon: "rider" },
+  { to: "/admin/deliveries", label: "Deliveries", icon: "deliveries" },
+  { to: "/admin/payments", label: "Payments", icon: "payments" },
+  { to: "/admin/reports", label: "Reports", icon: "reports" },
+  { to: "/admin/settings", label: "Settings", icon: "settings" },
 ];
 
 export const AdminLayout: React.FC = () => {
@@ -45,7 +47,7 @@ export const AdminLayout: React.FC = () => {
         newlyArrived.forEach((n) => seenSessionIdsRef.current!.add(n.id));
         if (newlyArrived.length > 0) {
           const first = newlyArrived[0];
-          toast(`🔔 ${first.title}`);
+          toast(first.title);
           showLocalNotification(first.title, first.message);
         }
       }
@@ -98,7 +100,7 @@ export const AdminLayout: React.FC = () => {
 
         {modules.map((m) => (
           <NavLink key={m.to} to={m.to} className={({ isActive }) => `admin-nav-item ${isActive ? "active" : ""}`}>
-            <span>{m.icon}</span>
+            <Icon name={m.icon} size={18} />
             <span style={{ flex: 1 }}>{m.label}</span>
             {m.to === "/admin/notifications" && unreadCount > 0 && (
               <span className="admin-nav-badge">{unreadCount > 99 ? "99+" : unreadCount}</span>
@@ -107,8 +109,26 @@ export const AdminLayout: React.FC = () => {
         ))}
 
         <div style={{ flex: 1 }} />
+        <button
+          type="button"
+          className="admin-sidebar-profile"
+          onClick={() => navigate("/admin/settings")}
+          title="Update your Superadmin profile photo"
+        >
+          <ProfileAvatar
+            name={session?.user.fullName ?? "Admin"}
+            photoUrl={session?.user.profilePhotoUrl}
+            size={34}
+          />
+          <div style={{ minWidth: 0, flex: 1 }}>
+            <div style={{ fontWeight: 700, fontSize: 12.5, color: "#ffffff", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+              {session?.user.fullName ?? "Superadmin"}
+            </div>
+            <div style={{ fontSize: 10.5, color: "#94a3b8" }}>Profile &amp; photo</div>
+          </div>
+        </button>
         <button type="button" className="admin-nav-item" onClick={handleLogout} style={{ color: "#f08a93" }}>
-          <span>↪</span>
+          <Icon name="logout" size={18} />
           Log out
         </button>
       </aside>
@@ -119,12 +139,26 @@ export const AdminLayout: React.FC = () => {
             Live activity feed: Customers &amp; Riders
           </div>
           <div style={{ position: "relative" }}>
+              <button
+                type="button"
+                className="admin-profile-trigger"
+                onClick={() => navigate("/admin/settings")}
+                aria-label="Open your profile settings"
+                title="Profile settings"
+              >
+                <ProfileAvatar
+                  name={session?.user.fullName ?? ""}
+                  photoUrl={session?.user.profilePhotoUrl}
+                  size={34}
+                />
+                <span>{session?.user.fullName ?? "Admin"}</span>
+              </button>
             <button
               type="button"
               className="admin-bell-btn"
               onClick={() => setBellOpen((v) => !v)}
             >
-              <span>🔔</span>
+              <Icon name="notifications" size={16} />
               <span>Alerts</span>
               {unreadCount > 0 && <span className="admin-bell-count">{unreadCount}</span>}
             </button>
@@ -163,7 +197,7 @@ export const AdminLayout: React.FC = () => {
                       >
                         <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
                           <span style={{ fontWeight: 700, fontSize: 12 }}>
-                            {n.source === "customer" ? "👤" : "🏍"} {n.title}
+                            <Icon name={n.source === "customer" ? "users" : "rider"} size={15} /> {n.title}
                           </span>
                         </div>
                         <div className="muted" style={{ fontSize: 11, marginTop: 2 }}>{n.message}</div>

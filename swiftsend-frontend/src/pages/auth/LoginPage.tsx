@@ -40,9 +40,13 @@ export const LoginPage: React.FC = () => {
 
   return (
     <AuthDesktopShell>
-      <div style={{ textAlign: "center", padding: "26px 22px" }}>
-        <img src="/logo-mark.png" alt="SwiftSend" style={{ width: 64, height: 64, objectFit: "contain", margin: "0 auto 10px" }} />
-        <h2 style={{ fontSize: 19, marginBottom: 6 }}>Welcome to SwiftSend</h2>
+      <div style={{ textAlign: "center", padding: "24px 22px 18px" }}>
+        <img
+          src="/logo.png"
+          alt="SwiftSend — Your Goods. Our Priority."
+          style={{ width: 148, height: "auto", objectFit: "contain", margin: "0 auto 12px", display: "block" }}
+        />
+        <h2 style={{ fontSize: 19, marginBottom: 6 }}>Welcome back</h2>
         <p className="muted" style={{ fontSize: 12.5, lineHeight: 1.5 }}>
           Log in with your email or phone number to continue.
         </p>

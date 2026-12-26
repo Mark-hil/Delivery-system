@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { StatusBadge, BadgeTone } from "@/components/Primitives";
+import { Icon } from "@/components/Icon";
 import { useAuth } from "@/context/AuthContext";
 import { useDelivery } from "@/context/DeliveryContext";
 import { useUI } from "@/context/UIContext";
@@ -145,8 +146,8 @@ export const OrdersPage: React.FC = () => {
           </p>
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          <button type="button" className="filter-chip" onClick={() => navigate("/customer/reports")}>
-            📊 Reports
+          <button type="button" className="filter-chip" onClick={() => navigate("/customer/reports")} style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+            <Icon name="reports" size={14} /> Reports
           </button>
           <button type="button" className="add-btn" onClick={() => navigate("/customer/request")}>
             + Send Package
@@ -201,7 +202,7 @@ export const OrdersPage: React.FC = () => {
                 onClick={isActive ? () => handleTrackOrder(o) : undefined}
                 style={{ cursor: isActive ? "pointer" : "default" }}
               >
-                <div className="icon">📦</div>
+                <div className="icon"><Icon name="package" size={18} /></div>
                 <div className="meta">
                   <div className="title">{o.route}</div>
                   <div className="sub">
@@ -221,8 +222,14 @@ export const OrdersPage: React.FC = () => {
                         alignItems: "center",
                       }}
                     >
-                      {o.deliveryOtp && <span>🔐 OTP: {o.deliveryOtp}</span>}
-                      <span>🗺 Tap to track live →</span>
+                      {o.deliveryOtp && (
+                        <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+                          <Icon name="lock" size={12} /> OTP: {o.deliveryOtp}
+                        </span>
+                      )}
+                      <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+                        <Icon name="location" size={12} /> Tap to track live →
+                      </span>
                       {canCancel && (
                         <button
                           type="button"
@@ -248,7 +255,7 @@ export const OrdersPage: React.FC = () => {
                       className="receipt-link-btn"
                       onClick={(e) => handleDownloadReceipt(e, o)}
                     >
-                      📄 Download Receipt (PDF)
+                      <Icon name="download" size={13} /> Download Receipt (PDF)
                     </button>
                   )}
                 </div>

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { Panel, BarChart, KpiCard } from "@/components/AdminWidgets";
+import { Icon } from "@/components/Icon";
 import * as api from "@/services/mockApi";
 import { formatCedis } from "@/utils/formatters";
 
@@ -34,14 +35,14 @@ export const AdminReportsPage: React.FC = () => {
       <div className="revenue-hero-grid">
         <KpiCard
           highlight="green"
-          icon="🏦"
+          icon={<Icon name="payments" size={18} color="var(--green-dark)" />}
           label="SwiftSend Revenue"
           value={formatCedis(overview.swiftSendRevenue)}
           subtitle="Platform commissions & service fees"
         />
         <KpiCard
           highlight="black"
-          icon="🚚"
+          icon={<Icon name="deliveries" size={18} />}
           label="Delivery Revenue"
           value={formatCedis(overview.deliveryRevenue)}
           subtitle="Total customer delivery payments"

@@ -5,6 +5,8 @@ import { useUI } from "@/context/UIContext";
 import * as api from "@/services/mockApi";
 import { PlatformSettings, AdminTeamRow, VehicleTariff, PromoCodeRule } from "@/services/mockApi";
 import { formatCedis, formatDate } from "@/utils/formatters";
+import { useAuth } from "@/context/AuthContext";
+import { ProfilePhotoEditor } from "@/components/ProfilePhoto";
 
 type SectionKey = "pricing" | "surge" | "areas" | "promo" | null;
 
@@ -41,10 +43,10 @@ const teamFields: FormField[] = [
   { key: "password", label: "Temporary password", type: "text" },
 ];
 const VEHICLE_LABELS: Record<VehicleTariff["vehicleType"], string> = {
-  bike: "🏍 Bike",
-  car: "🚗 Car",
-  van: "🚐 Van",
-  truck: "🚛 Truck",
+  bike: "Bike",
+  car: "Car",
+  van: "Van",
+  truck: "Truck",
 };
 
 function isPeakNow(peakHours: string): boolean {
@@ -70,6 +72,7 @@ function isPeakNow(peakHours: string): boolean {
 
 export const AdminSettingsPage: React.FC = () => {
   const { toast, confirm } = useUI();
+  const { session } = useAuth();
   const [settings, setSettings] = useState<PlatformSettings | null>(null);
   const [tariffs, setTariffs] = useState<VehicleTariff[] | null>(null);
   const [team, setTeam] = useState<AdminTeamRow[] | null>(null);
@@ -215,6 +218,14 @@ export const AdminSettingsPage: React.FC = () => {
       </div>
 
       <div style={{ padding: "0 28px" }}>
+        <div className="card admin-profile-card">
+          <div className="admin-profile-card-copy">
+            <strong>My profile</strong>
+            <span className="muted">Personalise your superadmin account.</span>
+          </div>
+          <ProfilePhotoEditor name={session?.user.fullName ?? ""} photoUrl={session?.user.profilePhotoUrl} />
+        </div>
+
         <SettingsCard title="Global pricing & commission" onEdit={() => setSection("pricing")}>
           <Kv label="Service fee" value={formatCedis(settings.serviceFee)} />
           <Kv label="Rider commission" value={`${settings.riderCommissionPercent}% of delivery fee`} />
@@ -386,7 +397,7 @@ export const AdminSettingsPage: React.FC = () => {
                 <div style={{ fontWeight: 600, fontSize: 12.5 }}>{a.fullName}</div>
                 <div className="muted" style={{ fontSize: 11, marginTop: 2 }}>{a.email}</div>
               </div>
-              {team.length > 1 && <IconAction icon="🗑" color="var(--danger)" title="Remove" onClick={() => removeAdmin(a)} />}
+              {team.length > 1 && <IconAction icon="delete" color="var(--danger)" title={`Remove ${a.fullName} from admin team`} onClick={() => removeAdmin(a)} />}
             </div>
           ))}
         </div>

@@ -15,6 +15,7 @@ export interface CustomerUser {
   phone: string;
   email: string;
   avatarInitials: string;
+  profilePhotoUrl?: string | null;
   policyAcceptances?: PolicyAcceptance[];
 }
 
@@ -46,6 +47,7 @@ export interface RiderUser {
   trips: number;
   isOnline: boolean;
   documents: RiderDocument[];
+  profilePhotoUrl?: string | null;
   /** Live selfie captured during registration, for identity verification against
    * the uploaded ID — distinct from the ID documents themselves. Null until captured. */
   facePhotoUri: string | null;
@@ -57,6 +59,7 @@ export interface AdminUser {
   role: "admin";
   fullName: string;
   email: string;
+  profilePhotoUrl?: string | null;
 }
 
 export type AppUser = CustomerUser | RiderUser | AdminUser;

@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { StatusBadge, BadgeTone } from "@/components/Primitives";
+import { Icon } from "@/components/Icon";
 import { DataTable, Column, IconAction } from "@/components/AdminWidgets";
 import { FormModal, FormField } from "@/components/FormModal";
 import { useUI } from "@/context/UIContext";
@@ -166,7 +167,7 @@ export const AdminPaymentsPage: React.FC = () => {
                 title="View associated delivery"
                 onClick={() => navigate(`/admin/deliveries?tracking=${encodeURIComponent(trackingRef!)}`)}
               >
-                📦 {trackingRef}
+                <Icon name="package" size={13} /> {trackingRef}
               </button>
             ) : (
               <span style={{ fontFamily: "monospace", fontSize: 12, fontWeight: 600 }}>
@@ -245,9 +246,12 @@ export const AdminPaymentsPage: React.FC = () => {
                   fontSize: 11.5,
                   fontWeight: 600,
                   cursor: busy ? "wait" : "pointer",
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 5,
                 }}
               >
-                {busy ? "Paying…" : "✓ Approve & Pay"}
+                <Icon name="approve" size={13} color="#ffffff" /> {busy ? "Paying…" : "Approve & Pay"}
               </button>
               <button
                 type="button"
@@ -262,9 +266,12 @@ export const AdminPaymentsPage: React.FC = () => {
                   fontSize: 11.5,
                   fontWeight: 600,
                   cursor: busy ? "wait" : "pointer",
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 5,
                 }}
               >
-                ✕ Reject
+                <Icon name="close" size={13} color="#B91C1C" /> Reject
               </button>
             </div>
           );
@@ -272,9 +279,9 @@ export const AdminPaymentsPage: React.FC = () => {
 
         return (
           <div className="table-actions">
-            <IconAction icon="◉" title="View transaction details" onClick={() => view(r)} />
+            <IconAction icon="view" title="View transaction details" onClick={() => view(r)} />
             {r.type !== "Rider payout" && (
-              <IconAction icon="✎" title="Edit transaction status" onClick={() => setModal(r)} />
+              <IconAction icon="edit" title="Edit transaction status" onClick={() => setModal(r)} />
             )}
           </div>
         );
@@ -300,8 +307,8 @@ export const AdminPaymentsPage: React.FC = () => {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
-          <button type="button" className="filter-chip" onClick={load}>
-            ↻ Refresh
+          <button type="button" className="filter-chip" onClick={load} style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+            <Icon name="refresh" size={13} /> Refresh
           </button>
         </div>
       </div>

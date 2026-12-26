@@ -77,6 +77,15 @@ export class AuthService {
   // ---------------------------------------------------------
   // 1. UNIFIED LOGIN
   // ---------------------------------------------------------
+  async updateProfilePhoto(userId: string, profilePhotoUrl: string) {
+    const user = await this.prisma.user.update({
+      where: { id: userId },
+      data: { profilePhotoUrl },
+      select: { profilePhotoUrl: true },
+    });
+    return user;
+  }
+
   async login(dto: LoginDto) {
     const ident = dto.identifier.trim().toLowerCase();
 
@@ -120,6 +129,7 @@ export class AuthService {
         fullName: user.fullName,
         phone: user.phone,
         email: user.email,
+        profilePhotoUrl: user.profilePhotoUrl,
         avatarInitials: user.customerProfile.avatarInitials,
         walletBalance: Number(user.customerProfile.walletBalance),
       };
@@ -130,6 +140,7 @@ export class AuthService {
         fullName: user.fullName,
         phone: user.phone,
         email: user.email,
+        profilePhotoUrl: user.profilePhotoUrl,
         vehicleType: user.riderProfile.vehicleType,
         plateNumber: user.riderProfile.plateNumber,
         rating: Number(user.riderProfile.rating),
@@ -160,6 +171,7 @@ export class AuthService {
         role: "admin",
         fullName: user.fullName,
         email: user.email,
+        profilePhotoUrl: user.profilePhotoUrl,
       };
     }
 
@@ -214,6 +226,7 @@ export class AuthService {
       fullName: user.fullName,
       phone: user.phone,
       email: user.email,
+      profilePhotoUrl: user.profilePhotoUrl,
       avatarInitials: initials,
       walletBalance: 0.0,
       tokens,
@@ -283,6 +296,7 @@ export class AuthService {
       fullName: user.fullName,
       phone: user.phone,
       email: user.email,
+      profilePhotoUrl: user.profilePhotoUrl,
       vehicleType: user.riderProfile!.vehicleType,
       plateNumber: user.riderProfile!.plateNumber,
       rating: Number(user.riderProfile!.rating),

@@ -83,6 +83,7 @@ model User {
   phone        String        @unique
   passwordHash String
   fullName     String
+  profilePhotoUrl String?
   role         UserRole
   status       AccountStatus @default(Active)
   createdAt    DateTime      @default(now())

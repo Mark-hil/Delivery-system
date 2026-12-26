@@ -6,6 +6,7 @@ import { useRiderJob } from "@/context/RiderJobContext";
 import { useUI } from "@/context/UIContext";
 import { RiderUser } from "@/types";
 import { RiderSosButton } from "@/components/RiderSosButton";
+import { ProfileAvatar } from "@/components/ProfilePhoto";
 
 const tabs: { to: string; label: string; icon: IconName }[] = [
   { to: "/rider/dashboard", label: "Home", icon: "home" },
@@ -83,9 +84,7 @@ export const RiderLayout: React.FC = () => {
           </button>
 
           <div className="sidebar-user-card">
-            <div className="sidebar-user-avatar" style={{ background: "var(--ink)" }}>
-              {rider?.fullName?.slice(0, 2).toUpperCase() ?? "RD"}
-            </div>
+            <ProfileAvatar name={rider?.fullName ?? ""} photoUrl={rider?.profilePhotoUrl} />
             <div style={{ minWidth: 0, flex: 1 }}>
               <div style={{ fontWeight: 700, fontSize: 12.5, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                 {rider?.fullName ?? "Rider"}
@@ -97,7 +96,7 @@ export const RiderLayout: React.FC = () => {
           </div>
 
           <button type="button" className="sidebar-logout-btn" onClick={handleLogout}>
-            <span>↪</span>
+            <Icon name="logout" size={16} />
             Log out
           </button>
         </div>

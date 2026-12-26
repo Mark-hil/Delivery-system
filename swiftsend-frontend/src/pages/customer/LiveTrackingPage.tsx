@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { MapBlock, MapNavigationMode } from "@/components/MapBlock";
+import { Icon } from "@/components/Icon";
 import { StatusBadge } from "@/components/Primitives";
 import { useDelivery } from "@/context/DeliveryContext";
 import { useUI } from "@/context/UIContext";
@@ -29,7 +30,7 @@ export const LiveTrackingPage: React.FC = () => {
         setCurrent(fresh);
 
         if (fresh.status === "delivered") {
-          toast("🎉 Package delivered successfully!");
+          toast("Package delivered successfully!");
           navigate("/customer/completed", { replace: true });
           return;
         }
@@ -154,10 +155,11 @@ export const LiveTrackingPage: React.FC = () => {
           >
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
               <div>
-                <div className="muted" style={{ fontSize: 10.5 }}>
+                <div className="muted" style={{ fontSize: 10.5, display: "flex", alignItems: "center", gap: 5 }}>
+                  <Icon name={isDelivering ? "package" : "rider"} size={13} />
                   {isDelivering
-                    ? "📦 Rider delivering to destination"
-                    : "🏍 Rider heading to pickup"}
+                    ? "Rider delivering to destination"
+                    : "Rider heading to pickup"}
                 </div>
                 <div
                   style={{
@@ -193,8 +195,8 @@ export const LiveTrackingPage: React.FC = () => {
                 }}
               >
                 <span className="muted">Delivery OTP (share on drop-off)</span>
-                <strong style={{ fontFamily: "var(--font-display)", fontSize: 13.5, color: "var(--green-dark)" }}>
-                  🔐 {current.deliveryOtp}
+                <strong style={{ fontFamily: "var(--font-display)", fontSize: 13.5, color: "var(--green-dark)", display: "inline-flex", alignItems: "center", gap: 5 }}>
+                  <Icon name="lock" size={14} color="var(--green-dark)" /> {current.deliveryOtp}
                 </strong>
               </div>
             )}
@@ -213,11 +215,10 @@ export const LiveTrackingPage: React.FC = () => {
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",
-                fontSize: 20,
                 flexShrink: 0,
               }}
             >
-              🏍
+              <Icon name="rider" size={22} color="#ffffff" />
             </div>
             <div style={{ flex: 1 }}>
               <div style={{ fontWeight: 700, fontSize: 14 }}>
@@ -242,32 +243,32 @@ export const LiveTrackingPage: React.FC = () => {
             <a
               href={current?.riderPhone ? `tel:${current.riderPhone}` : undefined}
               className="btn"
-              style={{ background: "var(--green-soft)", color: "var(--green-dark)" }}
+              style={{ background: "var(--green-soft)", color: "var(--green-dark)", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 7 }}
             >
-              📞 Call
+              <Icon name="phone" size={15} /> Call
             </a>
             <button
               className="btn"
-              style={{ background: "#EEF0F2", color: "var(--ink)" }}
+              style={{ background: "#EEF0F2", color: "var(--ink)", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 7 }}
               onClick={() => navigate("/customer/chat")}
             >
-              💬 Chat
+              <Icon name="chat" size={15} /> Chat
             </button>
             <button
               className="btn"
-              style={{ background: "#FFF6DE", color: "#9A6B00" }}
+              style={{ background: "#FFF6DE", color: "#9A6B00", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 7 }}
               onClick={() =>
                 navigator.share?.({ text: "Track my SwiftSend delivery live." }).catch(() => {})
               }
             >
-              ↗ Share
+              <Icon name="share" size={15} /> Share
             </button>
             <button
               className="btn"
-              style={{ background: "var(--danger-soft)", color: "var(--danger)" }}
+              style={{ background: "var(--danger-soft)", color: "var(--danger)", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 7 }}
               onClick={() => toast("Emergency alert sent to SwiftSend support.")}
             >
-              ⚠ SOS
+              <Icon name="alert" size={15} /> SOS
             </button>
           </div>
         </div>

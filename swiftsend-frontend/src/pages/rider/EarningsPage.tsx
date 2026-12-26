@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { SectionTitle, StatusBadge, BadgeTone } from "@/components/Primitives";
 import { Button } from "@/components/Button";
+import { Icon } from "@/components/Icon";
 import { useUI } from "@/context/UIContext";
 import * as api from "@/services/mockApi";
 import {
@@ -175,9 +176,9 @@ export const EarningsPage: React.FC = () => {
           type="button"
           className="filter-chip"
           onClick={loadEarnings}
-          style={{ fontSize: 11.5 }}
+          style={{ fontSize: 11.5, display: "inline-flex", alignItems: "center", gap: 6 }}
         >
-          ↻ Refresh
+          <Icon name="refresh" size={13} /> Refresh
         </button>
       </div>
 
@@ -299,9 +300,9 @@ export const EarningsPage: React.FC = () => {
                   }}
                 >
                   <div>
-                    <div style={{ fontWeight: 600, color: "var(--ink)" }}>
-                      {data.savedAccount.method === "mobile_money" ? "📱" : "🏦"}{" "}
-                      {data.savedAccount.providerName}
+                    <div style={{ fontWeight: 600, color: "var(--ink)", display: "flex", alignItems: "center", gap: 6 }}>
+                      <Icon name={data.savedAccount.method === "mobile_money" ? "smartphone" : "bank"} size={14} color="var(--green-dark)" />
+                      <span>{data.savedAccount.providerName}</span>
                     </div>
                     <div className="muted" style={{ fontSize: 11, marginTop: 2 }}>
                       {data.savedAccount.accountNumber} · {data.savedAccount.accountName}
@@ -473,7 +474,7 @@ export const EarningsPage: React.FC = () => {
                   fontSize: 14,
                 }}
               >
-                ✕
+                <Icon name="close" size={14} />
               </button>
             </div>
 
@@ -494,9 +495,13 @@ export const EarningsPage: React.FC = () => {
                   fontWeight: 600,
                   fontSize: 12.5,
                   cursor: "pointer",
+                  display: "inline-flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  gap: 6,
                 }}
               >
-                📱 Mobile Money
+                <Icon name="smartphone" size={15} /> Mobile Money
               </button>
               <button
                 type="button"
@@ -511,9 +516,13 @@ export const EarningsPage: React.FC = () => {
                   fontWeight: 600,
                   fontSize: 12.5,
                   cursor: "pointer",
+                  display: "inline-flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  gap: 6,
                 }}
               >
-                🏦 Bank Account
+                <Icon name="bank" size={15} /> Bank Account
               </button>
             </div>
 

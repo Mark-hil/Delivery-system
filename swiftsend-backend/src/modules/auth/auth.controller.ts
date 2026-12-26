@@ -1,5 +1,5 @@
-import { Body, Controller, HttpCode, HttpStatus, Post } from "@nestjs/common";
-import { ApiOperation, ApiResponse, ApiTags } from "@nestjs/swagger";
+import { Body, Controller, HttpCode, HttpStatus, Patch, Post, UseGuards } from "@nestjs/common";
+import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from "@nestjs/swagger";
 import { Throttle } from "@nestjs/throttler";
 import { AuthService } from "./auth.service.js";
 import { LoginDto } from "./dto/login.dto.js";
@@ -7,6 +7,10 @@ import { CustomerRegisterDto } from "./dto/customer-register.dto.js";
 import { RiderRegisterDto } from "./dto/rider-register.dto.js";
 import { RequestOtpDto, VerifyOtpDto } from "./dto/otp.dto.js";
 import { RefreshTokenDto, ResetPasswordDto } from "./dto/password-reset.dto.js";
+import { UpdateProfilePhotoDto } from "./dto/update-profile-photo.dto.js";
+import { JwtAuthGuard } from "./guards/jwt-auth.guard.js";
+import { CurrentUser } from "./decorators/current-user.decorator.js";
+import type { CurrentUserPayload } from "./decorators/current-user.decorator.js";
 
 @ApiTags("Authentication")
 @Controller("auth")
@@ -91,5 +95,17 @@ export class AuthController {
   @ApiResponse({ status: 200, description: "Logged out successfully" })
   async logout(@Body() dto: RefreshTokenDto) {
     return this.authService.logout(dto.refreshToken);
+  }
+
+  @Patch("profile/photo")
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth("access-token")
+  @ApiOperation({ summary: "Update the signed-in account's profile photo" })
+  @ApiResponse({ status: 200, description: "Profile photo updated" })
+  async updateProfilePhoto(
+    @CurrentUser() user: CurrentUserPayload,
+    @Body() dto: UpdateProfilePhotoDto
+  ) {
+    return this.authService.updateProfilePhoto(user.userId, dto.profilePhotoUrl);
   }
 }

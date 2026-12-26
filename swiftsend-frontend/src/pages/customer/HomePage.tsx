@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { MapBlock } from "@/components/MapBlock";
 import { SectionTitle, StatusBadge, BadgeTone } from "@/components/Primitives";
+import { Icon, IconName } from "@/components/Icon";
 import { useAuth } from "@/context/AuthContext";
 import { useDelivery } from "@/context/DeliveryContext";
 import * as api from "@/services/mockApi";
@@ -51,11 +52,12 @@ export const HomePage: React.FC = () => {
     }).catch(() => {});
   }, []);
 
-  const quickActions = [
+  const quickActions: { label: string; bg: string; color: string; icon: IconName; onClick: () => void }[] = [
     {
       label: "Send package",
       bg: "var(--green-soft)",
-      icon: "📦",
+      color: "var(--green-dark)",
+      icon: "package",
       onClick: () => {
         setDraft({ deliveryType: "immediate" });
         navigate("/customer/request");
@@ -64,7 +66,8 @@ export const HomePage: React.FC = () => {
     {
       label: "Schedule",
       bg: "#FFF6DE",
-      icon: "📅",
+      color: "#9A6B00",
+      icon: "calendar",
       onClick: () => {
         setDraft({ deliveryType: "scheduled" });
         navigate("/customer/request");
@@ -73,13 +76,15 @@ export const HomePage: React.FC = () => {
     {
       label: "My Deliveries",
       bg: "var(--blue-soft)",
-      icon: "🚚",
+      color: "var(--blue)",
+      icon: "truck",
       onClick: () => navigate("/customer/orders"),
     },
     {
       label: "Reports",
       bg: "var(--purple-soft)",
-      icon: "📊",
+      color: "var(--purple)",
+      icon: "reports",
       onClick: () => navigate("/customer/reports"),
     },
   ];
@@ -97,7 +102,7 @@ export const HomePage: React.FC = () => {
       <div className="split-layout equal map-right">
         <div className="split-panel boxed">
           <div style={{ padding: "4px 22px 0" }}>
-            <h2 style={{ fontSize: 20 }}>Hi {displayName} 👋</h2>
+            <h2 style={{ fontSize: 20 }}>Hi {displayName}</h2>
             <p className="muted" style={{ fontSize: 13, marginTop: 4 }}>
               Where do you need a delivery today?
             </p>
@@ -135,8 +140,8 @@ export const HomePage: React.FC = () => {
                 onClick={q.onClick}
                 style={{ background: "var(--white)", border: "1px solid var(--line)", borderRadius: 16, padding: "14px 8px", textAlign: "center" }}
               >
-                <div style={{ width: 32, height: 32, borderRadius: 10, background: q.bg, display: "flex", alignItems: "center", justifyContent: "center", margin: "0 auto 8px", fontSize: 15 }}>
-                  {q.icon}
+                <div style={{ width: 34, height: 34, borderRadius: 10, background: q.bg, color: q.color, display: "flex", alignItems: "center", justifyContent: "center", margin: "0 auto 8px" }}>
+                  <Icon name={q.icon} size={17} />
                 </div>
                 <div style={{ fontSize: 11, fontWeight: 600 }}>{q.label}</div>
               </button>

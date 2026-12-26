@@ -2,7 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useS
 import { AdminUser, CustomerUser, RiderUser } from "@/types";
 import { storage } from "@/services/storage";
 import { hasExpiredRequiredDocument, scheduleDocumentExpiryReminders } from "@/services/notifications";
-import { hasActiveAuthToken, LoginResult, logout, onAuthExpired } from "@/services/mockApi";
+import { hasActiveAuthToken, LoginResult, logout, onAuthExpired, persistProfilePhoto } from "@/services/mockApi";
 
 interface Session {
   role: "customer" | "rider" | "admin";
@@ -21,6 +21,7 @@ interface AuthContextValue {
   signInRider: (user: RiderUser) => Promise<void>;
   signInAdmin: (user: AdminUser) => Promise<void>;
   updateRiderUser: (user: RiderUser) => Promise<void>;
+  updateProfilePhoto: (photoUrl: string) => Promise<boolean>;
   signOut: () => Promise<void>;
 }
 
@@ -73,6 +74,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     await scheduleDocumentExpiryReminders(user.documents);
   }, [persist]);
 
+  const updateProfilePhoto = useCallback(async (photoUrl: string) => {
+    if (!session) throw new Error("Sign in to update your profile photo.");
+    const result = await persistProfilePhoto(photoUrl);
+    await persist({
+      ...session,
+      user: { ...session.user, profilePhotoUrl: result.profilePhotoUrl },
+    });
+    return result.synced;
+  }, [persist, session]);
+
   const signOut = useCallback(async () => {
     await logout();
     await persist(null);
@@ -101,6 +112,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     signInRider,
     signInAdmin,
     updateRiderUser,
+    updateProfilePhoto,
     signOut,
   };
 

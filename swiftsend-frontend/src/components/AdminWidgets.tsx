@@ -6,7 +6,7 @@ export const KpiCard: React.FC<{
   delta?: string;
   deltaColor?: string;
   subtitle?: string;
-  icon?: string;
+  icon?: React.ReactNode;
   highlight?: "green" | "black" | "default";
 }> = ({ label, value, delta, deltaColor, subtitle, icon, highlight = "default" }) => (
   <div className={`kpi-card kpi-${highlight}`}>
@@ -121,14 +121,61 @@ export const AddButton: React.FC<{ label: string; onClick: () => void }> = ({ la
   </button>
 );
 
-export const IconAction: React.FC<{ icon: string; color?: string; title: string; onClick: () => void }> = ({
+type AdminActionIconName = "view" | "edit" | "delete" | "cancel" | "approve" | "pause" | "play" | "shield";
+
+const AdminActionIcon: React.FC<{ name: AdminActionIconName }> = ({ name }) => {
+  const common = {
+    width: 16,
+    height: 16,
+    viewBox: "0 0 24 24",
+    fill: "none",
+    stroke: "currentColor",
+    strokeWidth: 1.8,
+    strokeLinecap: "round" as const,
+    strokeLinejoin: "round" as const,
+    "aria-hidden": true as const,
+  };
+
+  switch (name) {
+    case "view":
+      return <svg {...common}><path d="M2.5 12s3.3-6 9.5-6 9.5 6 9.5 6-3.3 6-9.5 6-9.5-6-9.5-6Z" /><circle cx="12" cy="12" r="2.5" /></svg>;
+    case "edit":
+      return <svg {...common}><path d="m14 5 5 5M4 20l4.2-.8L19 8.4a2.1 2.1 0 0 0-3-3L5.2 16.2 4 20Z" /></svg>;
+    case "delete":
+      return <svg {...common}><path d="M4 7h16M10 11v6M14 11v6M5.5 7l1 14h11l1-14M9 7V4h6v3" /></svg>;
+    case "cancel":
+      return <svg {...common}><circle cx="12" cy="12" r="9" /><path d="m9 9 6 6m0-6-6 6" /></svg>;
+    case "approve":
+      return <svg {...common}><path d="m5 12 4 4L19 6" /></svg>;
+    case "pause":
+      return <svg {...common}><path d="M9 6v12M15 6v12" /></svg>;
+    case "play":
+      return <svg {...common}><path d="m8 5 11 7-11 7V5Z" /></svg>;
+    case "shield":
+      return <svg {...common}><path d="M12 3 20 6v5c0 5-3.4 8.3-8 10-4.6-1.7-8-5-8-10V6l8-3Z" /><path d="m9 12 2 2 4-4" /></svg>;
+  }
+};
+
+export const IconAction: React.FC<{
+  icon: AdminActionIconName;
+  color?: string;
+  title: string;
+  onClick: () => void;
+}> = ({
   icon,
   color,
   title,
   onClick,
 }) => (
-  <button type="button" className="icon-action" style={color ? { color } : undefined} title={title} onClick={onClick}>
-    {icon}
+  <button
+    type="button"
+    className={`icon-action icon-action--${icon}`}
+    style={color ? { color } : undefined}
+    title={title}
+    aria-label={title}
+    onClick={onClick}
+  >
+    <AdminActionIcon name={icon} />
   </button>
 );
 

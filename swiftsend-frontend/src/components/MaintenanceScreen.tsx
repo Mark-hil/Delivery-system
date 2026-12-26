@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { Icon } from "@/components/Icon";
 
 interface MaintenanceScreenProps {
   roleLabel: "Customer" | "Rider";
@@ -26,11 +27,12 @@ export const MaintenanceScreen: React.FC<MaintenanceScreenProps> = ({
     <div className="maintenance-shell">
       <div className="maintenance-card">
         <div className="maintenance-brand">
-          <img src="/logo-mark.png" alt="SwiftSend" style={{ width: 34, height: 34, objectFit: "contain" }} />
-          <span>SwiftSend</span>
+          <img src="/logo.png" alt="SwiftSend" style={{ width: 132, height: "auto", objectFit: "contain" }} />
         </div>
 
-        <div className="maintenance-icon">🛠️</div>
+        <div className="maintenance-icon">
+          <Icon name="settings" size={32} color="var(--warning)" />
+        </div>
         <span className="badge badge-orange" style={{ marginBottom: 12 }}>
           Maintenance Mode Active · {roleLabel} App Paused
         </span>
@@ -48,8 +50,10 @@ export const MaintenanceScreen: React.FC<MaintenanceScreenProps> = ({
             className="btn btn-primary"
             disabled={checking}
             onClick={handleCheck}
+            style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 8 }}
           >
-            {checking ? "Checking status…" : "↻ Check Availability"}
+            <Icon name="refresh" size={16} color="#ffffff" />
+            {checking ? "Checking status…" : "Check Availability"}
           </button>
           <button
             type="button"

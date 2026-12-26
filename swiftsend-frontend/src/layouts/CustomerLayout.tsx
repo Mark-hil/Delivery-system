@@ -4,6 +4,7 @@ import { Icon, IconName } from "@/components/Icon";
 import { useAuth } from "@/context/AuthContext";
 import { useUI } from "@/context/UIContext";
 import { CustomerUser } from "@/types";
+import { ProfileAvatar } from "@/components/ProfilePhoto";
 
 const tabs: { to: string; label: string; icon: IconName }[] = [
   { to: "/customer/home", label: "Home", icon: "home" },
@@ -36,11 +37,13 @@ export const CustomerLayout: React.FC = () => {
             <img className="mark" src="/logo-mark.png" alt="SwiftSend" />
             <span className="name">SwiftSend</span>
           </div>
-          <span
-            className="mobile-header-pill"
-            style={{ background: "var(--green-soft)", color: "var(--green-dark)" }}
-          >
-            {customer?.avatarInitials ?? "CU"} · Customer
+          <span className="mobile-header-pill customer-header-profile">
+            <ProfileAvatar
+              name={customer?.fullName ?? ""}
+              photoUrl={customer?.profilePhotoUrl}
+              size={26}
+            />
+            Customer
           </span>
         </div>
 
@@ -63,7 +66,7 @@ export const CustomerLayout: React.FC = () => {
             + New delivery
           </button>
           <div className="sidebar-user-card">
-            <div className="sidebar-user-avatar">{customer?.avatarInitials ?? "CU"}</div>
+            <ProfileAvatar name={customer?.fullName ?? ""} photoUrl={customer?.profilePhotoUrl} />
             <div style={{ minWidth: 0, flex: 1 }}>
               <div style={{ fontWeight: 700, fontSize: 12.5, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                 {customer?.fullName ?? "Customer"}
@@ -74,7 +77,7 @@ export const CustomerLayout: React.FC = () => {
             </div>
           </div>
           <button type="button" className="sidebar-logout-btn" onClick={handleLogout}>
-            <span>↪</span>
+            <Icon name="logout" size={16} />
             Log out
           </button>
         </div>

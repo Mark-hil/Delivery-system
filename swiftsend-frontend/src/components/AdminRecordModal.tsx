@@ -1,5 +1,7 @@
 import React from "react";
 
+import { Icon } from "./Icon";
+
 export interface AdminRecordDetail {
   label: string;
   value: React.ReactNode;
@@ -21,7 +23,9 @@ export const AdminRecordModal: React.FC<Props> = ({ visible, title, details, loa
       <div className="modal-sheet" onClick={(event) => event.stopPropagation()} style={{ maxWidth: 620 }}>
         <div className="modal-header">
           <h3>{title}</h3>
-          <button type="button" onClick={onClose} aria-label="Close">✕</button>
+          <button type="button" onClick={onClose} aria-label="Close">
+            <Icon name="close" size={16} />
+          </button>
         </div>
         <div style={{ maxHeight: "65vh", overflowY: "auto" }}>
           {loading || !details ? (

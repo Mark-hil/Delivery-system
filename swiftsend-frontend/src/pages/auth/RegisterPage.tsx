@@ -13,14 +13,15 @@ import * as api from "@/services/mockApi";
 import { RiderDocument } from "@/types";
 import { POLICY_DOCUMENTS, createPolicyAcceptance, recordPolicyAcceptances } from "@/services/policy";
 import { PolicyModal } from "@/components/PolicyModal";
+import { Icon, IconName } from "@/components/Icon";
 
 type Role = "customer" | "rider";
 
-const vehicles: { key: "bike" | "car" | "van" | "truck"; label: string; icon: string }[] = [
-  { key: "bike", label: "Bike", icon: "🏍" },
-  { key: "car", label: "Car", icon: "🚗" },
-  { key: "van", label: "Van", icon: "🚐" },
-  { key: "truck", label: "Truck", icon: "🚛" },
+const vehicles: { key: "bike" | "car" | "van" | "truck"; label: string; icon: IconName }[] = [
+  { key: "bike", label: "Bike", icon: "bike" },
+  { key: "car", label: "Car", icon: "car" },
+  { key: "van", label: "Van", icon: "van" },
+  { key: "truck", label: "Truck", icon: "truck" },
 ];
 
 export const RegisterPage: React.FC = () => {
@@ -112,12 +113,12 @@ export const RegisterPage: React.FC = () => {
       <p style={{ margin: "6px 22px 8px", fontWeight: 600, fontSize: 12, color: "var(--ink-soft)" }}>I'm registering as a</p>
       <div className="role-row">
         <button type="button" className={`role-card ${role === "customer" ? "selected" : ""}`} onClick={() => setRole("customer")}>
-          <div className="emoji">📦</div>
+          <div className="emoji"><Icon name="package" size={26} color={role === "customer" ? "var(--green-dark)" : "var(--ink-soft)"} /></div>
           <div className="title">Customer</div>
           <div className="sub">Request &amp; track deliveries</div>
         </button>
         <button type="button" className={`role-card ${role === "rider" ? "selected" : ""}`} onClick={() => setRole("rider")}>
-          <div className="emoji">🏍</div>
+          <div className="emoji"><Icon name="bike" size={26} color={role === "rider" ? "var(--green-dark)" : "var(--ink-soft)"} /></div>
           <div className="title">Rider</div>
           <div className="sub">Accept jobs &amp; earn</div>
         </button>
@@ -145,8 +146,9 @@ export const RegisterPage: React.FC = () => {
                 type="button"
                 className={`chip ${vehicleType === v.key ? "selected" : ""}`}
                 onClick={() => setVehicleType(v.key)}
+                style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 6 }}
               >
-                {v.icon} {v.label}
+                <Icon name={v.icon} size={15} /> {v.label}
               </button>
             ))}
           </div>

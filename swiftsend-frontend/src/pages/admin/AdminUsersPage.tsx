@@ -85,7 +85,6 @@ export const AdminUsersPage: React.FC = () => {
           { label: "Joined", value: new Date(user.createdAt).toLocaleString() },
           { label: "Delivery count", value: row.deliveries },
           { label: "Recent delivery records", value: user.customerProfile?.deliveries?.length ?? 0 },
-          { label: "Wallet balance", value: user.customerProfile?.walletBalance ?? "—" },
         ],
       });
     } catch (error) {
@@ -116,10 +115,10 @@ export const AdminUsersPage: React.FC = () => {
       header: "",
       render: (r) => (
         <div className="table-actions">
-          <IconAction icon="◉" title="View customer details" onClick={() => view(r)} />
-          <IconAction icon="✎" title="Edit" onClick={() => setModal({ mode: "edit", row: r })} />
-          <IconAction icon={r.status === "Active" ? "⏸" : "▶"} color="var(--warning)" title="Toggle status" onClick={() => toggleStatus(r)} />
-          <IconAction icon="🗑" color="var(--danger)" title="Delete" onClick={() => remove(r)} />
+          <IconAction icon="view" title="View customer details" onClick={() => view(r)} />
+          <IconAction icon="edit" title="Edit customer" onClick={() => setModal({ mode: "edit", row: r })} />
+          <IconAction icon={r.status === "Active" ? "pause" : "play"} color="var(--warning)" title="Toggle status" onClick={() => toggleStatus(r)} />
+          <IconAction icon="delete" color="var(--danger)" title="Delete customer" onClick={() => remove(r)} />
         </div>
       ),
     },

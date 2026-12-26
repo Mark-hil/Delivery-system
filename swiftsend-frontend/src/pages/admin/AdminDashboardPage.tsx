@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { KpiCard, Panel, BarChart, ShareMeterList, DataTable, Column } from "@/components/AdminWidgets";
+import { Icon } from "@/components/Icon";
 import { StatusBadge, BadgeTone } from "@/components/Primitives";
 import * as api from "@/services/mockApi";
 import { formatCedis } from "@/utils/formatters";
@@ -106,8 +107,10 @@ export const AdminDashboardPage: React.FC = () => {
             className="filter-chip"
             onClick={load}
             disabled={refreshing}
+            style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
           >
-            {refreshing ? "Refreshing…" : "↻ Refresh"}
+            <Icon name="refresh" size={13} />
+            {refreshing ? "Refreshing…" : "Refresh"}
           </button>
           <button
             type="button"
@@ -123,7 +126,7 @@ export const AdminDashboardPage: React.FC = () => {
       <div className="revenue-hero-grid">
         <KpiCard
           highlight="green"
-          icon="🏦"
+          icon={<Icon name="payments" size={18} color="var(--green-dark)" />}
           label="SwiftSend Revenue"
           value={formatCedis(overview.swiftSendRevenue)}
           subtitle="Platform fees & commission earned from completed payments"
@@ -131,7 +134,7 @@ export const AdminDashboardPage: React.FC = () => {
         />
         <KpiCard
           highlight="black"
-          icon="🚚"
+          icon={<Icon name="deliveries" size={18} />}
           label="Delivery Revenue"
           value={formatCedis(overview.deliveryRevenue)}
           subtitle={`Gross delivery transactions (${overview.successfulTxCount} paid)`}
@@ -142,26 +145,26 @@ export const AdminDashboardPage: React.FC = () => {
       {/* Operational KPIs */}
       <div className="kpi-row">
         <KpiCard
-          icon="👥"
+          icon={<Icon name="users" size={18} />}
           label="Total Users"
           value={overview.totalUsers.toLocaleString()}
           subtitle="Registered customers"
         />
         <KpiCard
-          icon="🏍"
+          icon={<Icon name="rider" size={18} />}
           label="Total Riders"
           value={overview.totalRiders.toLocaleString()}
           subtitle="Onboarded fleet"
         />
         <KpiCard
-          icon="📍"
+          icon={<Icon name="deliveries" size={18} />}
           label="Active Deliveries"
           value={String(overview.activeDeliveries)}
           delta="Live dispatch"
           deltaColor="var(--blue)"
         />
         <KpiCard
-          icon="✅"
+          icon={<Icon name="approve" size={18} />}
           label="Completed Deliveries"
           value={overview.completedDeliveries.toLocaleString()}
           delta={`Today: ${overview.completedToday}`}

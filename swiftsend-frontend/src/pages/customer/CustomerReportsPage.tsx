@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { StatusBadge, BadgeTone } from "@/components/Primitives";
+import { Icon } from "@/components/Icon";
 import { useAuth } from "@/context/AuthContext";
 import { useUI } from "@/context/UIContext";
 import * as api from "@/services/mockApi";
@@ -180,8 +181,8 @@ export const CustomerReportsPage: React.FC = () => {
             Your complete delivery activity, payment breakdown &amp; downloadable PDF receipts
           </p>
         </div>
-        <button type="button" className="filter-chip" onClick={handleExportCsv}>
-          ⬇ Export CSV
+        <button type="button" className="filter-chip" onClick={handleExportCsv} style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+          <Icon name="download" size={14} /> Export CSV
         </button>
       </div>
 
@@ -255,7 +256,7 @@ export const CustomerReportsPage: React.FC = () => {
                 const amount = Number(o.amount) || 0;
                 return (
                   <div key={o.id} className="row-list-item report-item-card">
-                    <div className="icon">📦</div>
+                    <div className="icon"><Icon name="package" size={18} /></div>
                     <div className="meta">
                       <div className="title">{o.route}</div>
                       <div className="sub">
@@ -271,7 +272,7 @@ export const CustomerReportsPage: React.FC = () => {
                           className="receipt-link-btn"
                           onClick={() => handleDownloadOrderReceipt(o)}
                         >
-                          📄 Download PDF Receipt
+                          <Icon name="download" size={13} /> Download PDF Receipt
                         </button>
                       )}
                     </div>
@@ -307,7 +308,7 @@ export const CustomerReportsPage: React.FC = () => {
                         color: isRefund ? "var(--warning)" : "var(--green-dark)",
                       }}
                     >
-                      {isRefund ? "↺" : "💳"}
+                      <Icon name={isRefund ? "refresh" : "payments"} size={17} />
                     </div>
                     <div className="meta">
                       <div className="title">{t.label}</div>

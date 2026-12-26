@@ -1,4 +1,5 @@
 import React from "react";
+import { Icon } from "@/components/Icon";
 
 /**
  * Full-screen split layout for Auth pages on laptops (>=1024px).
@@ -10,14 +11,27 @@ export const AuthDesktopShell: React.FC<{ children: React.ReactNode }> = ({ chil
     <aside className="auth-showcase" aria-hidden="true">
       <div className="auth-showcase-inner">
         <div className="auth-brand-row">
-          <img src="/logo-mark.png" alt="SwiftSend" style={{ width: 42, height: 42, objectFit: "contain" }} />
+          <div
+            style={{
+              width: 44,
+              height: 44,
+              borderRadius: 12,
+              background: "#ffffff",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              padding: 5,
+            }}
+          >
+            <img src="/logo-mark.png" alt="SwiftSend" style={{ width: "100%", height: "100%", objectFit: "contain" }} />
+          </div>
           <span style={{ fontFamily: "var(--font-display)", fontWeight: 700, fontSize: 20, color: "#FFFFFF" }}>
             SwiftSend
           </span>
         </div>
 
         <div style={{ marginTop: "auto", marginBottom: "auto" }}>
-          <div className="auth-pill">GHANA'S ON-DEMAND DELIVERY NETWORK</div>
+          <div className="auth-pill">GHANA&apos;S ON-DEMAND DELIVERY NETWORK</div>
           <h1 style={{ fontSize: 34, lineHeight: 1.18, color: "#FFFFFF", marginTop: 14 }}>
             Send anything across town, tracked in real time.
           </h1>
@@ -28,21 +42,21 @@ export const AuthDesktopShell: React.FC<{ children: React.ReactNode }> = ({ chil
 
           <div className="auth-feature-list">
             <div className="auth-feature-item">
-              <span className="auth-feature-icon">📍</span>
+              <span className="auth-feature-icon"><Icon name="location" size={18} color="#dff3e7" /></span>
               <div>
                 <div className="auth-feature-title">Live route &amp; GPS tracking</div>
                 <div className="auth-feature-sub">Pin exact pickup and drop-off points anywhere in Ghana</div>
               </div>
             </div>
             <div className="auth-feature-item">
-              <span className="auth-feature-icon">⚡</span>
+              <span className="auth-feature-icon"><Icon name="bolt" size={18} color="#dff3e7" /></span>
               <div>
                 <div className="auth-feature-title">Instant rider matching</div>
                 <div className="auth-feature-sub">Bikes, cars, vans, and trucks ready on demand</div>
               </div>
             </div>
             <div className="auth-feature-item">
-              <span className="auth-feature-icon">🔐</span>
+              <span className="auth-feature-icon"><Icon name="lock" size={18} color="#dff3e7" /></span>
               <div>
                 <div className="auth-feature-title">OTP proof of delivery</div>
                 <div className="auth-feature-sub">Every handoff verified with a 4-digit receiver code</div>

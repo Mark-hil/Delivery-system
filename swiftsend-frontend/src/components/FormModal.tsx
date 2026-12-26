@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { Button } from "./Button";
+import { Icon } from "./Icon";
 
 export type FieldType = "text" | "number" | "select" | "switch";
 
@@ -41,7 +42,7 @@ export const FormModal: React.FC<Props> = ({ visible, title, fields, initialValu
         <div className="modal-header">
           <h3>{title}</h3>
           <button onClick={onClose} aria-label="Close">
-            ✕
+            <Icon name="close" size={16} />
           </button>
         </div>
 

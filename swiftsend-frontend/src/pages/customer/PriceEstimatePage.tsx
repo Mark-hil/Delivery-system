@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { TopBar } from "@/components/TopBar";
 import { Card, SectionTitle } from "@/components/Primitives";
+import { Icon } from "@/components/Icon";
 import { MapBlock } from "@/components/MapBlock";
 import { Button } from "@/components/Button";
 import { useDelivery } from "@/context/DeliveryContext";
@@ -156,7 +157,9 @@ export const PriceEstimatePage: React.FC = () => {
                 <div style={{ margin: "12px 22px 4px" }}>
                   <Card>
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
-                      <span style={{ fontWeight: 700, fontSize: 12.5 }}>🎟 Promo Code</span>
+                      <span style={{ fontWeight: 700, fontSize: 12.5, display: "inline-flex", alignItems: "center", gap: 6 }}>
+                        <Icon name="promo" size={15} color="var(--green-dark)" /> Promo Code
+                      </span>
                       {appliedPromo?.valid && (
                         <span className="badge badge-green">
                           {appliedPromo.code} · –{formatCedis(appliedPromo.discountAmount)}
@@ -200,13 +203,13 @@ export const PriceEstimatePage: React.FC = () => {
                     </div>
 
                     {promoError && (
-                      <div style={{ color: "var(--danger)", fontSize: 11.5, fontWeight: 600, marginTop: 7 }}>
-                        ⚠ {promoError}
+                      <div style={{ color: "var(--danger)", fontSize: 11.5, fontWeight: 600, marginTop: 7, display: "flex", alignItems: "center", gap: 5 }}>
+                        <Icon name="alert" size={13} color="var(--danger)" /> {promoError}
                       </div>
                     )}
                     {appliedPromo?.valid && (
-                      <div style={{ color: "var(--green-dark)", fontSize: 11.5, fontWeight: 600, marginTop: 7 }}>
-                        ✓ Discount applied ({appliedPromo.label}): saving {formatCedis(appliedPromo.discountAmount)}!
+                      <div style={{ color: "var(--green-dark)", fontSize: 11.5, fontWeight: 600, marginTop: 7, display: "flex", alignItems: "center", gap: 5 }}>
+                        <Icon name="approve" size={13} color="var(--green-dark)" /> Discount applied ({appliedPromo.label}): saving {formatCedis(appliedPromo.discountAmount)}!
                       </div>
                     )}
                   </Card>
@@ -247,9 +250,12 @@ export const PriceEstimatePage: React.FC = () => {
                               background: "#FFF6DE",
                               padding: "2px 6px",
                               borderRadius: 999,
+                              display: "inline-flex",
+                              alignItems: "center",
+                              gap: 3,
                             }}
                           >
-                            ⚡ {estimate.surgeMultiplier}×
+                            <Icon name="bolt" size={11} color="#9A6B00" /> {estimate.surgeMultiplier}×
                           </span>
                         )}
                         {estimate.capped && (
@@ -349,8 +355,8 @@ export const PriceEstimatePage: React.FC = () => {
                     }}
                   >
                     <div>
-                      <div style={{ fontWeight: 700, fontSize: 13.5, color: "var(--ink)" }}>
-                        📱 Mobile Money / Card (Pay Direct)
+                      <div style={{ fontWeight: 700, fontSize: 13.5, color: "var(--ink)", display: "flex", alignItems: "center", gap: 7 }}>
+                        <Icon name="smartphone" size={16} color="var(--green-dark)" /> Mobile Money / Card (Pay Direct)
                       </div>
                       <div className="muted" style={{ fontSize: 11.5, marginTop: 2 }}>
                         Pay {formatCedis(finalTotal)} directly via Paystack checkout

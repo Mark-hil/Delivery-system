@@ -7,6 +7,7 @@ import * as api from "@/services/mockApi";
 import { AdminRiderRow } from "@/services/mockApi";
 import { PolicyAuditModal } from "@/components/PolicyAuditModal";
 import { AdminRecordDetail, AdminRecordModal } from "@/components/AdminRecordModal";
+import { ProfileAvatar } from "@/components/ProfilePhoto";
 
 const fields: FormField[] = [
   { key: "name", label: "Full name", type: "text" },
@@ -123,15 +124,14 @@ export const AdminRidersPage: React.FC = () => {
   const columns: Column<AdminRiderRow>[] = [
     {
       key: "face",
-      header: "Face",
-      render: (r) =>
-        r.facePhotoUri && !r.facePhotoUri.startsWith("mock://") ? (
-          <img src={r.facePhotoUri} alt="" style={{ width: 30, height: 30, borderRadius: "50%", objectFit: "cover" }} />
-        ) : (
-          <div style={{ width: 30, height: 30, borderRadius: "50%", background: "var(--green-soft)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 13 }}>
-            🙂
-          </div>
-        ),
+      header: "Photo",
+      render: (r) => (
+        <ProfileAvatar
+          name={r.name}
+          photoUrl={r.facePhotoUri && !r.facePhotoUri.startsWith("mock://") ? r.facePhotoUri : null}
+          size={34}
+        />
+      ),
     },
     { key: "name", header: "Rider", render: (r) => r.name },
     { key: "vehicle", header: "Vehicle", render: (r) => r.vehicle },
@@ -162,15 +162,15 @@ export const AdminRidersPage: React.FC = () => {
       header: "",
       render: (r) => (
         <div className="table-actions">
-          <IconAction icon="◉" title="View rider details and documents" onClick={() => view(r)} />
-          <IconAction icon="✎" title="Edit" onClick={() => setEditRow(r)} />
+          <IconAction icon="view" title="View rider details and documents" onClick={() => view(r)} />
+          <IconAction icon="edit" title="Edit rider" onClick={() => setEditRow(r)} />
           {r.approvalStatus !== "Approved" && (
-            <IconAction icon="✓" color="var(--green-dark)" title="Approve" onClick={() => approve(r)} />
+            <IconAction icon="approve" color="var(--green-dark)" title="Approve rider" onClick={() => approve(r)} />
           )}
           {r.approvalStatus !== "Suspended" && (
-            <IconAction icon="⛔" color="var(--warning)" title="Deactivate rider" onClick={() => suspend(r)} />
+            <IconAction icon="pause" color="var(--warning)" title="Deactivate rider" onClick={() => suspend(r)} />
           )}
-          <IconAction icon="🛡" color="var(--blue)" title="Re-verify documents" onClick={() => verifyDocs(r)} />
+          <IconAction icon="shield" color="var(--blue)" title="Re-verify documents" onClick={() => verifyDocs(r)} />
         </div>
       ),
     },

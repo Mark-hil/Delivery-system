@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/Button";
+import { Icon } from "@/components/Icon";
 import { useAuth } from "@/context/AuthContext";
 import { useDelivery } from "@/context/DeliveryContext";
 import { useUI } from "@/context/UIContext";
@@ -76,11 +77,10 @@ export const DeliveryCompletedPage: React.FC = () => {
                 alignItems: "center",
                 justifyContent: "center",
                 margin: "18px auto 16px",
-                fontSize: 34,
                 color: "var(--green-dark)",
               }}
             >
-              ✓
+              <Icon name="approve" size={34} color="var(--green-dark)" />
             </div>
             <h3 className="text-center" style={{ fontSize: 19 }}>Delivered successfully</h3>
             <p className="muted text-center" style={{ fontSize: 13, marginTop: 6, marginBottom: 10 }}>
@@ -139,7 +139,7 @@ export const DeliveryCompletedPage: React.FC = () => {
 
             <div className="btn-block-group" style={{ padding: "18px 0 0" }}>
               <Button
-                label="📄 Download receipt (PDF)"
+                label="Download receipt (PDF)"
                 variant="secondary"
                 loading={downloading}
                 onClick={handleDownloadReceipt}

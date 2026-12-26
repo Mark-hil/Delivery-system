@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { Card } from "@/components/Primitives";
 import { Button } from "@/components/Button";
 import { MapBlock } from "@/components/MapBlock";
+import { Icon } from "@/components/Icon";
 import { useDelivery } from "@/context/DeliveryContext";
 import { fetchOsrmRoute } from "@/services/geoService";
 import * as api from "@/services/mockApi";
@@ -84,7 +85,7 @@ export const RiderFoundPage: React.FC = () => {
             dropoffCoords={dropoffCoords}
             riderCoords={riderCoords}
             navigationMode="to_pickup"
-            badge="🏍 Rider accepted · Heading to pickup"
+            badge="Rider accepted · Heading to pickup"
           />
         </div>
 
@@ -100,12 +101,11 @@ export const RiderFoundPage: React.FC = () => {
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",
-                fontSize: 24,
                 margin: "0 auto 8px",
                 boxShadow: "0 4px 14px rgba(66,133,244,0.35)",
               }}
             >
-              🏍
+              <Icon name="rider" size={26} color="#ffffff" />
             </div>
             <h3 style={{ fontSize: 17 }}>{current?.riderName ?? "Assigned rider"}</h3>
             {vehicleSubtitle && (
@@ -133,16 +133,16 @@ export const RiderFoundPage: React.FC = () => {
             <a
               href={current?.riderPhone ? `tel:${current.riderPhone}` : undefined}
               className="btn"
-              style={{ background: "var(--green-soft)", color: "var(--green-dark)" }}
+              style={{ background: "var(--green-soft)", color: "var(--green-dark)", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 7 }}
             >
-              📞 Call rider
+              <Icon name="phone" size={15} /> Call rider
             </a>
             <button
               className="btn"
-              style={{ background: "#EEF0F2", color: "var(--ink)" }}
+              style={{ background: "#EEF0F2", color: "var(--ink)", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 7 }}
               onClick={() => navigate("/customer/chat")}
             >
-              💬 Message
+              <Icon name="chat" size={15} /> Message
             </button>
           </div>
 

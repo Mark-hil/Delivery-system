@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { StatusBadge, BadgeTone } from "@/components/Primitives";
+import { Icon } from "@/components/Icon";
 import { DataTable, Column, AddButton, IconAction } from "@/components/AdminWidgets";
 import { FormModal, FormField } from "@/components/FormModal";
 import { useUI } from "@/context/UIContext";
@@ -185,10 +186,10 @@ export const AdminDeliveriesPage: React.FC = () => {
       header: "",
       render: (r) => (
         <div className="table-actions">
-          <IconAction icon="◉" title="View delivery details" onClick={() => view(r)} />
-          <IconAction icon="✎" title="Edit delivery status or rider" onClick={() => edit(r)} />
+          <IconAction icon="view" title="View delivery details" onClick={() => view(r)} />
+          <IconAction icon="edit" title="Edit delivery status or rider" onClick={() => edit(r)} />
           {r.status !== "Delivered" && r.status !== "Cancelled" && (
-            <IconAction icon="⊘" color="var(--danger)" title="Cancel delivery" onClick={() => remove(r)} />
+            <IconAction icon="cancel" color="var(--danger)" title="Cancel delivery" onClick={() => remove(r)} />
           )}
         </div>
       ),
@@ -220,8 +221,8 @@ export const AdminDeliveriesPage: React.FC = () => {
               }
             }}
           />
-          <button type="button" className="filter-chip" onClick={load}>
-            ↻ Refresh
+          <button type="button" className="filter-chip" onClick={load} style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+            <Icon name="refresh" size={13} /> Refresh
           </button>
           <AddButton label="New delivery" onClick={() => setModal({ mode: "add" })} />
         </div>

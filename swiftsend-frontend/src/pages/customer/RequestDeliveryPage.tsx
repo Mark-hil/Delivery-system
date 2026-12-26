@@ -4,15 +4,16 @@ import { TopBar } from "@/components/TopBar";
 import { TextField } from "@/components/TextField";
 import { Button } from "@/components/Button";
 import { MapBlock } from "@/components/MapBlock";
+import { Icon, IconName } from "@/components/Icon";
 import { useDelivery } from "@/context/DeliveryContext";
 import { useUI } from "@/context/UIContext";
 import { detectUserLocationInGhana } from "@/services/geoService";
 
-const vehicles: { key: "bike" | "car" | "van" | "truck"; label: string; icon: string }[] = [
-  { key: "bike", label: "Bike", icon: "🏍" },
-  { key: "car", label: "Car", icon: "🚗" },
-  { key: "van", label: "Van", icon: "🚐" },
-  { key: "truck", label: "Truck", icon: "🚛" },
+const vehicles: { key: "bike" | "car" | "van" | "truck"; label: string; icon: IconName }[] = [
+  { key: "bike", label: "Bike", icon: "bike" },
+  { key: "car", label: "Car", icon: "car" },
+  { key: "van", label: "Van", icon: "van" },
+  { key: "truck", label: "Truck", icon: "truck" },
 ];
 
 export const RequestDeliveryPage: React.FC = () => {
@@ -40,7 +41,7 @@ export const RequestDeliveryPage: React.FC = () => {
           pickupLat: loc.lat,
           pickupLng: loc.lng,
         });
-        toast(`📍 Pickup set to ${loc.address}`);
+        toast(`Pickup set to ${loc.address}`);
       } else {
         toast("Could not access device GPS. Please allow browser location access or type your town.");
       }
@@ -108,7 +109,15 @@ export const RequestDeliveryPage: React.FC = () => {
                   gap: 5,
                 }}
               >
-                {detectingGps ? "📡 Detecting GPS…" : "📍 Use my current location"}
+                {detectingGps ? (
+                  <>
+                    <Icon name="refresh" size={13} /> Detecting GPS…
+                  </>
+                ) : (
+                  <>
+                    <Icon name="location" size={13} /> Use my current location
+                  </>
+                )}
               </button>
             </div>
             <TextField
@@ -190,8 +199,9 @@ export const RequestDeliveryPage: React.FC = () => {
                   type="button"
                   className={`chip ${draft.vehicleType === v.key ? "selected" : ""}`}
                   onClick={() => setDraft({ vehicleType: v.key })}
+                  style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 6 }}
                 >
-                  {v.icon} {v.label}
+                  <Icon name={v.icon} size={15} /> {v.label}
                 </button>
               ))}
             </div>

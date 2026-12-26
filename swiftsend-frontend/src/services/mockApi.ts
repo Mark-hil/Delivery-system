@@ -172,6 +172,46 @@ export async function uploadMediaToCloud(
   return dataUri;
 }
 
+export async function uploadProfilePhoto(dataUri: string): Promise<string> {
+  try {
+    const res = await apiCall<{ publicUrl: string }>(
+      "/uploads/direct",
+      {
+        method: "POST",
+        body: JSON.stringify({ dataUri, kind: "avatar" }),
+      },
+      false
+    );
+    if (res.ok && res.data.publicUrl) {
+      return res.data.publicUrl;
+    }
+  } catch {
+    // Fall back to compressed local dataUri if direct upload endpoint is unavailable
+  }
+  return dataUri;
+}
+
+export async function persistProfilePhoto(
+  profilePhotoUrl: string
+): Promise<{ profilePhotoUrl: string; synced: boolean }> {
+  try {
+    const res = await apiCall<{ profilePhotoUrl: string }>("/auth/profile/photo", {
+      method: "PATCH",
+      body: JSON.stringify({ profilePhotoUrl }),
+    });
+    if (res.ok) {
+      return { profilePhotoUrl: res.data.profilePhotoUrl ?? profilePhotoUrl, synced: true };
+    }
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "";
+    // Surface explicit validation errors (400/413/422); fall back to device storage if offline/404
+    if (msg && !/\((404|500|502|503|504)\)/.test(msg) && !/unreachable|failed to fetch/i.test(msg)) {
+      throw err;
+    }
+  }
+  return { profilePhotoUrl, synced: false };
+}
+
 export async function logout(): Promise<void> {
   const refreshToken =
     typeof window !== "undefined" ? localStorage.getItem(REFRESH_TOKEN_KEY) : null;
@@ -1244,13 +1284,31 @@ export async function initializeDeliveryPayment(
   deliveryId: string,
   callbackUrl?: string
 ): Promise<{ authorization_url: string; reference: string }> {
-  const res = await apiCall<{ authorization_url: string; reference: string }>(
-    "/payments/delivery/initialize",
-    {
-      method: "POST",
-      body: JSON.stringify({ deliveryId, callbackUrl }),
+  let res: { ok: true; data: { authorization_url: string; reference: string } } | { ok: false };
+  try {
+    res = await apiCall<{ authorization_url: string; reference: string }>(
+      "/payments/delivery/initialize",
+      {
+        method: "POST",
+        body: JSON.stringify(callbackUrl ? { deliveryId, callbackUrl } : { deliveryId }),
+      }
+    );
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "";
+    // If window.location.origin differs from the backend's trusted FRONTEND_URL,
+    // retry without callbackUrl so the backend falls back to its configured trusted origin.
+    if (callbackUrl && /trusted frontend origin|callback/i.test(msg)) {
+      res = await apiCall<{ authorization_url: string; reference: string }>(
+        "/payments/delivery/initialize",
+        {
+          method: "POST",
+          body: JSON.stringify({ deliveryId }),
+        }
+      );
+    } else {
+      throw err;
     }
-  );
+  }
   if (res.ok) {
     return res.data;
   }

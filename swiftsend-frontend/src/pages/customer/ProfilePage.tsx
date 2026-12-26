@@ -5,6 +5,8 @@ import { useUI } from "@/context/UIContext";
 import { CustomerUser } from "@/types";
 import { POLICY_DOCUMENTS } from "@/services/policy";
 import { PolicyModal } from "@/components/PolicyModal";
+import { ProfilePhotoEditor } from "@/components/ProfilePhoto";
+import { Icon, IconName } from "@/components/Icon";
 
 const NOTIF_PREFS_KEY = "swiftsend_customer_notif_prefs";
 
@@ -60,36 +62,19 @@ export const ProfilePage: React.FC = () => {
   };
 
   const menu = [
-    { icon: "🚚", label: "My Deliveries", action: () => navigate("/customer/orders") },
-    { icon: "📊", label: "Reports & Receipts", action: () => navigate("/customer/reports") },
-    { icon: "💳", label: "Payment Methods", action: () => setPaymentMethodsOpen(true) },
-    { icon: "🔔", label: "Notification Settings", action: () => setNotifOpen(true) },
-    { icon: "🎧", label: "Support", action: () => setSupportOpen(true) },
-    { icon: "📜", label: "Customer Policy", action: () => setPolicyModal("customer") },
-    { icon: "🔒", label: "Privacy Policy", action: () => setPolicyModal("privacy") },
-  ];
+    { icon: "orders", label: "My Deliveries", action: () => navigate("/customer/orders") },
+    { icon: "reports", label: "Reports & Receipts", action: () => navigate("/customer/reports") },
+    { icon: "payments", label: "Payment Methods", action: () => setPaymentMethodsOpen(true) },
+    { icon: "notifications", label: "Notification Settings", action: () => setNotifOpen(true) },
+    { icon: "support", label: "Support", action: () => setSupportOpen(true) },
+    { icon: "policy", label: "Customer Policy", action: () => setPolicyModal("customer") },
+    { icon: "security", label: "Privacy Policy", action: () => setPolicyModal("privacy") },
+  ] satisfies { icon: IconName; label: string; action: () => void }[];
 
   return (
     <div className="laptop-two-col" style={{ padding: 0 }}>
       <div className="laptop-card" style={{ textAlign: "center", padding: "28px 22px" }}>
-        <div
-          style={{
-            width: 84,
-            height: 84,
-            borderRadius: 42,
-            background: "var(--green)",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            margin: "0 auto 12px",
-            color: "white",
-            fontFamily: "var(--font-display)",
-            fontSize: 24,
-          }}
-        >
-          {customer?.avatarInitials}
-        </div>
-        <div style={{ fontWeight: 700, fontSize: 17 }}>{customer?.fullName}</div>
+        <ProfilePhotoEditor name={customer?.fullName ?? ""} photoUrl={customer?.profilePhotoUrl} />
         <div className="muted" style={{ fontSize: 12.5, marginTop: 4 }}>{customer?.phone}</div>
         {customer?.email && <div className="muted" style={{ fontSize: 12, marginTop: 2 }}>{customer.email}</div>}
       </div>
@@ -97,14 +82,14 @@ export const ProfilePage: React.FC = () => {
       <div className="laptop-card flush-x">
         {menu.map((m) => (
           <button key={m.label} type="button" className="menu-row" onClick={m.action}>
-            <div className="icon-wrap">{m.icon}</div>
+            <div className="icon-wrap"><Icon name={m.icon} size={17} color="var(--ink-soft)" /></div>
             <span className="label">{m.label}</span>
             <span className="muted">›</span>
           </button>
         ))}
 
         <button type="button" className="menu-row" style={{ borderBottom: "none" }} onClick={handleLogout}>
-          <div className="icon-wrap">↪</div>
+          <div className="icon-wrap"><Icon name="logout" size={17} color="var(--danger)" /></div>
           <span className="label" style={{ color: "var(--danger)" }}>Logout</span>
         </button>
       </div>

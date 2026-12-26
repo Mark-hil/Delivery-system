@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { MapBlock } from "@/components/MapBlock";
+import { Icon } from "@/components/Icon";
 import { useAuth } from "@/context/AuthContext";
 import { useRiderJob, GHANA_RIDER_HUBS } from "@/context/RiderJobContext";
 import { RiderUser } from "@/types";
@@ -85,7 +86,7 @@ export const RiderDashboardPage: React.FC = () => {
 
         {expiringSoon.length > 0 && (
           <div style={{ display: "flex", gap: 10, alignItems: "center", margin: "0 22px 14px", padding: 12, borderRadius: 14, background: "var(--warning-soft)" }}>
-            <span>⏰</span>
+            <Icon name="clock" size={18} color="#9A4B0A" />
             <p style={{ fontSize: 11.5, color: "#9A4B0A", lineHeight: 1.5 }}>
               {expiringSoon[0].label} expires in {daysUntil(expiringSoon[0].expiresAt!)} day
               {daysUntil(expiringSoon[0].expiresAt!) === 1 ? "" : "s"}. Renew it from your profile soon.
@@ -94,7 +95,7 @@ export const RiderDashboardPage: React.FC = () => {
         )}
 
         <div style={{ display: "flex", gap: 10, alignItems: "center", margin: "0 22px 14px", padding: 12, borderRadius: 14, background: "#F0FDF4", border: "1px solid #BBF7D0" }}>
-          <span style={{ fontSize: 20 }}>🛡️</span>
+          <Icon name="shield" size={20} color="var(--green-dark)" />
           <div style={{ flex: 1 }}>
             <div style={{ fontSize: 12, fontWeight: 700, color: "var(--green-dark)" }}>Safety &amp; trust</div>
             <div style={{ fontSize: 10.5, color: "var(--ink-soft)", marginTop: 2 }}>
@@ -128,8 +129,8 @@ export const RiderDashboardPage: React.FC = () => {
 
         {activeJob && (
           <div style={{ margin: "0 22px 14px", padding: 14, borderRadius: 16, background: "#EFF6FF", border: "1px solid #BFDBFE" }}>
-            <div style={{ fontWeight: 700, fontSize: 13, color: "#1E40AF", marginBottom: 4 }}>
-              ⚡ Active Job in Progress
+            <div style={{ fontWeight: 700, fontSize: 13, color: "#1E40AF", marginBottom: 4, display: "flex", alignItems: "center", gap: 6 }}>
+              <Icon name="bolt" size={14} color="#1E40AF" /> Active Job in Progress
             </div>
             <div style={{ fontSize: 12, color: "var(--ink)", marginBottom: 8 }}>
               {activeJob.pickupAddress.split(",")[0]} → {activeJob.dropoffAddress.split(",")[0]}
@@ -165,10 +166,13 @@ export const RiderDashboardPage: React.FC = () => {
           }}
         >
           <div style={{ minWidth: 0 }}>
-            <div style={{ fontSize: 12, fontWeight: 700, color: riderLocation ? "var(--ink)" : "#9A4B0A" }}>
-              {riderLocation
-                ? `📍 ${riderLocation.source === "gps" ? "Live GPS" : "Operating zone"}: ${riderLocation.label}`
-                : "📍 Select your city to receive nearby requests"}
+            <div style={{ fontSize: 12, fontWeight: 700, color: riderLocation ? "var(--ink)" : "#9A4B0A", display: "flex", alignItems: "center", gap: 5 }}>
+              <Icon name="location" size={14} color={riderLocation ? "var(--green-dark)" : "#9A4B0A"} />
+              <span>
+                {riderLocation
+                  ? `${riderLocation.source === "gps" ? "Live GPS" : "Operating zone"}: ${riderLocation.label}`
+                  : "Select your city to receive nearby requests"}
+              </span>
             </div>
             <div className="muted" style={{ fontSize: 11, marginTop: 2 }}>
               Only pickups near your location are shown
@@ -222,13 +226,17 @@ export const RiderDashboardPage: React.FC = () => {
             fontSize: 13,
           }}
         >
-          {!riderLocation
-            ? "Select your city above to receive local requests"
-            : listening
-            ? "Listening…"
-            : isOnline
-            ? "📡 Listen for nearby delivery requests"
-            : "Go online to receive requests"}
+          {!riderLocation ? (
+            "Select your city above to receive local requests"
+          ) : listening ? (
+            "Listening…"
+          ) : isOnline ? (
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 7 }}>
+              <Icon name="refresh" size={15} /> Listen for nearby delivery requests
+            </span>
+          ) : (
+            "Go online to receive requests"
+          )}
         </button>
       </div>
 
