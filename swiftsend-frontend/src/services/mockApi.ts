@@ -2246,6 +2246,33 @@ export async function updateAdminRider(
   return toAdminRiderRow(rider);
 }
 
+export async function deleteAdminRider(id: string, userId?: string): Promise<void> {
+  try {
+    const res = await apiCall(`/admin/riders/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    });
+    if (res.ok) {
+      riderDb = riderDb.filter((r) => r.id !== id);
+      return;
+    }
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "";
+    if (userId && /\(404\)/.test(msg)) {
+      const userRes = await apiCall(`/admin/users/${encodeURIComponent(userId)}`, {
+        method: "DELETE",
+      });
+      if (userRes.ok) {
+        riderDb = riderDb.filter((r) => r.id !== id);
+        return;
+      }
+    } else if (!/\(404\)|unreachable|failed to fetch/i.test(msg)) {
+      throw err;
+    }
+  }
+  await mockDelay(400);
+  riderDb = riderDb.filter((r) => r.id !== id);
+}
+
 /** Admin can manually re-verify a rider's documents, extending every required one by a year — same effect as the rider self-resubmitting. */
 export async function adminVerifyRiderDocuments(id: string): Promise<AdminRiderRow> {
   const res = await apiCall(`/admin/riders/${encodeURIComponent(id)}/verify-documents`, {
@@ -2456,6 +2483,8 @@ export async function cancelAdminDelivery(id: string): Promise<void> {
   adminDeliveriesDb = adminDeliveriesDb.filter((d) => d.id !== id);
 }
 
+export const deleteAdminDelivery = cancelAdminDelivery;
+
 export type PaymentStatus = "Success" | "Processing" | "Pending" | "Failed" | "Rejected";
 export type PaymentType = "Delivery payment" | "Rider payout" | "Refund";
 
@@ -2644,6 +2673,25 @@ export async function updateAdminPaymentStatus(id: string, status: PaymentStatus
   await mockDelay(450);
   adminPaymentsDb = adminPaymentsDb.map((p) => (p.id === id ? { ...p, status } : p));
   return adminPaymentsDb.find((p) => p.id === id)!;
+}
+
+export async function deleteAdminPayment(id: string): Promise<void> {
+  try {
+    const res = await apiCall(`/admin/payments/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    });
+    if (res.ok) {
+      adminPaymentsDb = adminPaymentsDb.filter((p) => p.id !== id);
+      return;
+    }
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "";
+    if (!/\(404|405\)|unreachable|failed to fetch/i.test(msg)) {
+      throw err;
+    }
+  }
+  await mockDelay(400);
+  adminPaymentsDb = adminPaymentsDb.filter((p) => p.id !== id);
 }
 
 // ---------------------------------------------------------------------------

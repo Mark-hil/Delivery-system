@@ -96,20 +96,20 @@ export const AdminDashboardPage: React.FC = () => {
     }
   };
 
-  const cancelDelivery = async (row: Delivery) => {
+  const deleteDelivery = async (row: Delivery) => {
     const ok = await confirm({
-      title: "Cancel delivery",
-      message: `Cancel delivery ${row.trackingNumber}? The delivery record will be retained for audit history.`,
-      confirmLabel: "Cancel delivery",
+      title: "Delete delivery",
+      message: `Remove delivery ${row.trackingNumber}?`,
+      confirmLabel: "Delete",
       destructive: true,
     });
     if (!ok) return;
     try {
-      await api.cancelAdminDelivery(row.id);
-      toast("Delivery cancelled.");
+      await api.deleteAdminDelivery(row.id);
+      toast("Delivery deleted.");
       await load();
     } catch (error) {
-      toast(error instanceof Error ? error.message : "Could not cancel delivery.");
+      toast(error instanceof Error ? error.message : "Could not delete delivery.");
     }
   };
 
@@ -161,9 +161,7 @@ export const AdminDashboardPage: React.FC = () => {
         <div className="table-actions">
           <IconAction icon="view" title="View delivery details" onClick={() => viewDelivery(r)} />
           <IconAction icon="edit" title="Edit delivery status or rider" onClick={() => editDelivery(r)} />
-          {r.status !== "Delivered" && r.status !== "Cancelled" && (
-            <IconAction icon="cancel" color="var(--danger)" title="Cancel delivery" onClick={() => cancelDelivery(r)} />
-          )}
+          <IconAction icon="delete" title="Delete delivery" onClick={() => deleteDelivery(r)} />
         </div>
       ),
     },
