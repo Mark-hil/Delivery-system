@@ -11,6 +11,7 @@ import { ConfigService } from "@nestjs/config";
 import crypto from "crypto";
 import { PrismaService } from "../../database/prisma.service.js";
 import { SmsService } from "../sms/sms.service.js";
+import { NotificationsService } from "../notifications/notifications.service.js";
 import { InitializeTopupDto } from "./dto/initialize-topup.dto.js";
 import { InitializeDeliveryPaymentDto } from "./dto/initialize-delivery-payment.dto.js";
 import { PaymentStatus } from "@prisma/client";
@@ -35,7 +36,8 @@ export class PaymentsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly config: ConfigService,
-    @Optional() private readonly smsService?: SmsService
+    @Optional() private readonly smsService?: SmsService,
+    @Optional() private readonly notificationsService?: NotificationsService
   ) {
     const nodeEnv = this.config.get<string>("NODE_ENV") ?? "";
     this.secretKey = this.config.get<string>("PAYSTACK_SECRET_KEY") ?? "";
@@ -62,7 +64,12 @@ export class PaymentsService {
     if (!customUrl) return this.defaultCallbackUrl;
     try {
       const candidateOrigin = new URL(customUrl).origin;
-      const rawAllowed = (this.config.get<string>("FRONTEND_URL") || this.defaultCallbackUrl || "")
+      const rawAllowed = [
+        this.config.get<string>("FRONTEND_URL") || "",
+        this.config.get<string>("BACKEND_URL") || "",
+        this.defaultCallbackUrl || "",
+      ]
+        .join(",")
         .split(",")
         .map((u) => u.trim())
         .filter(Boolean);
@@ -648,6 +655,16 @@ export class PaymentsService {
         }
       }
 
+      if (withdrawal.rider?.userId && this.notificationsService) {
+        this.notificationsService
+          .sendToUsers([withdrawal.rider.userId], {
+            title: "Payout sent",
+            body: `GH₵ ${netAmount.toFixed(2)} has been sent to your ${withdrawal.providerName} account.`,
+            data: { type: "withdrawal_paid", reference: withdrawal.reference },
+          })
+          .catch(() => null);
+      }
+
       return {
         id: updated.id,
         reference: updated.reference,
@@ -841,6 +858,16 @@ export class PaymentsService {
       } catch {
         // Non-fatal
       }
+    }
+
+    if (withdrawal.rider?.userId && this.notificationsService) {
+      this.notificationsService
+        .sendToUsers([withdrawal.rider.userId], {
+          title: "Withdrawal refunded",
+          body: `Your GH₵ ${grossAmount.toFixed(2)} withdrawal could not be processed and was refunded in full.`,
+          data: { type: "withdrawal_rejected", reference: withdrawal.reference },
+        })
+        .catch(() => null);
     }
 
     return {

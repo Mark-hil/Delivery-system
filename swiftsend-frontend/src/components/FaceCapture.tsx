@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { uploadMediaToCloud } from "@/services/mockApi";
+import { captureNativePhotoDataUrl, isNativeMobile } from "@/services/nativeBridge";
 
 interface Props {
   value: string | null;
@@ -25,6 +26,28 @@ export const FaceCapture: React.FC<Props> = ({ value, onChange }) => {
 
   const startCamera = async () => {
     setError(null);
+    if (isNativeMobile()) {
+      setState("starting");
+      try {
+        const dataUrl = await captureNativePhotoDataUrl("camera", "front");
+        setState("idle");
+        if (!dataUrl) return;
+        setUploading(true);
+        try {
+          const cloudUrl = await uploadMediaToCloud(dataUrl, "face");
+          onChange(cloudUrl);
+        } catch {
+          onChange(dataUrl);
+        } finally {
+          setUploading(false);
+        }
+        return;
+      } catch {
+        setError("Camera permission denied. You can upload a photo instead.");
+        setState("unavailable");
+        return;
+      }
+    }
     setState("starting");
     try {
       if (!navigator.mediaDevices?.getUserMedia) throw new Error("Camera not supported in this browser.");

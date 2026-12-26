@@ -28,7 +28,7 @@ function loadNotifPrefs(): NotifPrefs {
 
 export const ProfilePage: React.FC = () => {
   const navigate = useNavigate();
-  const { session, signOut } = useAuth();
+  const { session, signOut, deleteAccount } = useAuth();
   const { toast, confirm } = useUI();
   const customer = session?.user as CustomerUser;
 
@@ -37,6 +37,7 @@ export const ProfilePage: React.FC = () => {
   const [supportOpen, setSupportOpen] = useState(false);
   const [policyModal, setPolicyModal] = useState<"customer" | "privacy" | null>(null);
   const [prefs, setPrefs] = useState<NotifPrefs>(loadNotifPrefs);
+  const [deletingAccount, setDeletingAccount] = useState(false);
 
   const togglePref = (key: keyof NotifPrefs) => {
     setPrefs((prev) => {
@@ -59,6 +60,28 @@ export const ProfilePage: React.FC = () => {
       destructive: true,
     });
     if (ok) await signOut();
+  };
+
+  const handleDeleteAccount = async () => {
+    const ok = await confirm({
+      title: "Delete account",
+      message:
+        "This permanently closes your SwiftSend account and deletes your personal details. Any active deliveries must finish first.",
+      confirmLabel: "Delete permanently",
+      destructive: true,
+    });
+    if (!ok) return;
+
+    setDeletingAccount(true);
+    try {
+      const msg = await deleteAccount();
+      toast(msg);
+      navigate("/login", { replace: true });
+    } catch (err) {
+      toast(err instanceof Error ? err.message : "Could not delete account.");
+    } finally {
+      setDeletingAccount(false);
+    }
   };
 
   const menu = [
@@ -88,9 +111,27 @@ export const ProfilePage: React.FC = () => {
           </button>
         ))}
 
+<<<<<<< HEAD
         <button type="button" className="menu-row" style={{ borderBottom: "none" }} onClick={handleLogout}>
           <div className="icon-wrap"><Icon name="logout" size={17} color="var(--danger)" /></div>
+=======
+        <button type="button" className="menu-row" onClick={handleLogout}>
+          <div className="icon-wrap">↪</div>
+>>>>>>> 804c956 (feat: integrate native push notifications and account deletion functionality)
           <span className="label" style={{ color: "var(--danger)" }}>Logout</span>
+        </button>
+
+        <button
+          type="button"
+          className="menu-row"
+          style={{ borderBottom: "none" }}
+          disabled={deletingAccount}
+          onClick={handleDeleteAccount}
+        >
+          <div className="icon-wrap">🗑</div>
+          <span className="label" style={{ color: "var(--danger)" }}>
+            {deletingAccount ? "Deleting account…" : "Delete Account"}
+          </span>
         </button>
       </div>
 

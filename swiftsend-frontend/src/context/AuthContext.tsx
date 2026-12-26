@@ -1,8 +1,18 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { AdminUser, CustomerUser, RiderUser } from "@/types";
 import { storage } from "@/services/storage";
+<<<<<<< HEAD
 import { hasExpiredRequiredDocument, scheduleDocumentExpiryReminders } from "@/services/notifications";
 import { hasActiveAuthToken, LoginResult, logout, onAuthExpired, persistProfilePhoto } from "@/services/mockApi";
+=======
+import {
+  hasExpiredRequiredDocument,
+  registerNativePushNotifications,
+  scheduleDocumentExpiryReminders,
+  unregisterNativePushNotifications,
+} from "@/services/notifications";
+import { deleteMyAccount, hasActiveAuthToken, LoginResult, logout, onAuthExpired } from "@/services/mockApi";
+>>>>>>> 804c956 (feat: integrate native push notifications and account deletion functionality)
 
 interface Session {
   role: "customer" | "rider" | "admin";
@@ -23,6 +33,7 @@ interface AuthContextValue {
   updateRiderUser: (user: RiderUser) => Promise<void>;
   updateProfilePhoto: (photoUrl: string) => Promise<boolean>;
   signOut: () => Promise<void>;
+  deleteAccount: () => Promise<string>;
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
@@ -36,6 +47,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const saved = await storage.getJSON<Session>(storage.keys.session);
       if (saved && hasActiveAuthToken()) {
         setSession(saved);
+        if (saved.role === "customer" || saved.role === "rider") {
+          registerNativePushNotifications().catch(() => {});
+        }
       } else if (saved) {
         await storage.remove(storage.keys.session);
       }
@@ -58,11 +72,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const signInCustomer = useCallback(async (user: CustomerUser) => {
     await persist({ role: "customer", user });
+    registerNativePushNotifications().catch(() => {});
   }, [persist]);
 
   const signInRider = useCallback(async (user: RiderUser) => {
     await persist({ role: "rider", user });
     await scheduleDocumentExpiryReminders(user.documents);
+    registerNativePushNotifications().catch(() => {});
   }, [persist]);
 
   const signInAdmin = useCallback(async (user: AdminUser) => {
@@ -85,8 +101,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [persist, session]);
 
   const signOut = useCallback(async () => {
+    await unregisterNativePushNotifications().catch(() => {});
     await logout();
     await persist(null);
+  }, [persist]);
+
+  const deleteAccount = useCallback(async () => {
+    await unregisterNativePushNotifications().catch(() => {});
+    const res = await deleteMyAccount();
+    await persist(null);
+    return res.message;
   }, [persist]);
 
   const signIn = useCallback(
@@ -114,6 +138,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     updateRiderUser,
     updateProfilePhoto,
     signOut,
+    deleteAccount,
   };
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

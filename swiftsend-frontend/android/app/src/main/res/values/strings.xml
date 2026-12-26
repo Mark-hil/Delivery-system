@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">SwiftSend</string>
+    <string name="title_activity_main">SwiftSend</string>
+    <string name="package_name">com.swiftsend.app</string>
+    <string name="custom_url_scheme">com.swiftsend.app</string>
+</resources>

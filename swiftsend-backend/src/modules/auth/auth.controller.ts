@@ -1,7 +1,14 @@
+<<<<<<< HEAD
 import { Body, Controller, HttpCode, HttpStatus, Patch, Post, UseGuards } from "@nestjs/common";
+=======
+import { Body, Controller, Delete, HttpCode, HttpStatus, Post, UseGuards } from "@nestjs/common";
+>>>>>>> 804c956 (feat: integrate native push notifications and account deletion functionality)
 import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from "@nestjs/swagger";
 import { Throttle } from "@nestjs/throttler";
 import { AuthService } from "./auth.service.js";
+import { JwtAuthGuard } from "./guards/jwt-auth.guard.js";
+import { CurrentUser } from "./decorators/current-user.decorator.js";
+import type { CurrentUserPayload } from "./decorators/current-user.decorator.js";
 import { LoginDto } from "./dto/login.dto.js";
 import { CustomerRegisterDto } from "./dto/customer-register.dto.js";
 import { RiderRegisterDto } from "./dto/rider-register.dto.js";
@@ -97,6 +104,7 @@ export class AuthController {
     return this.authService.logout(dto.refreshToken);
   }
 
+<<<<<<< HEAD
   @Patch("profile/photo")
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth("access-token")
@@ -107,5 +115,20 @@ export class AuthController {
     @Body() dto: UpdateProfilePhotoDto
   ) {
     return this.authService.updateProfilePhoto(user.userId, dto.profilePhotoUrl);
+=======
+  @Delete("account")
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth("access-token")
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: "Delete or anonymize the currently authenticated user's account",
+    description:
+      "Required for Apple App Store (5.1.1v) and Google Play User Data compliance. Rejects deletion while active deliveries or pending rider payouts exist.",
+  })
+  @ApiResponse({ status: 200, description: "Account deleted successfully" })
+  @ApiResponse({ status: 400, description: "Active delivery or pending payout blocks deletion" })
+  async deleteAccount(@CurrentUser() user: CurrentUserPayload) {
+    return this.authService.deleteAccount(user.userId);
+>>>>>>> 804c956 (feat: integrate native push notifications and account deletion functionality)
   }
 }

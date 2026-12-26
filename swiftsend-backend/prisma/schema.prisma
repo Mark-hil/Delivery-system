@@ -93,9 +93,22 @@ model User {
   riderProfile    RiderProfile?
   adminProfile    AdminProfile?
   refreshTokens   RefreshToken[]
+  deviceTokens    DeviceToken[]
 
   @@index([email])
   @@index([phone])
+}
+
+model DeviceToken {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  token     String   @unique
+  platform  String   // "ios" | "android" | "web"
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
 }
 
 model RefreshToken {

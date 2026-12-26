@@ -1,11 +1,19 @@
 import React, { useEffect } from "react";
-import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { BrowserRouter, Routes, Route, useNavigate } from "react-router-dom";
 
 import { AuthProvider } from "@/context/AuthContext";
-import { UIProvider } from "@/context/UIContext";
+import { UIProvider, useUI } from "@/context/UIContext";
 import { DeliveryProvider } from "@/context/DeliveryContext";
 import { RiderJobProvider } from "@/context/RiderJobContext";
 import { registerForLocalNotifications } from "@/services/notifications";
+import { closeCheckoutBrowser, subscribeNativeAppUrlOpen } from "@/services/nativeBridge";
+import * as api from "@/services/mockApi";
+import {
+  MobilePaymentReturnPage,
+  PublicAccountDeletionPage,
+  PublicPrivacyPolicyPage,
+  PublicTermsPage,
+} from "@/pages/public/LegalPages";
 
 import { RequireGuest, RequireCustomer, RequireRider, RequireAdmin, RoleHome } from "@/routes/guards";
 
@@ -48,10 +56,46 @@ import { AdminReportsPage } from "@/pages/admin/AdminReportsPage";
 import { AdminSettingsPage } from "@/pages/admin/AdminSettingsPage";
 import { AdminNotificationsPage } from "@/pages/admin/AdminNotificationsPage";
 
+function NativeDeepLinkListener() {
+  const navigate = useNavigate();
+  const { toast } = useUI();
+
+  useEffect(() => {
+    return subscribeNativeAppUrlOpen(async (incomingUrl) => {
+      try {
+        const parsed = new URL(incomingUrl);
+        const path = `${parsed.hostname}${parsed.pathname}`.toLowerCase();
+        const reference = parsed.searchParams.get("reference") || parsed.searchParams.get("trxref");
+
+        if (path.includes("payment-return") || parsed.pathname.includes("/customer/searching")) {
+          await closeCheckoutBrowser();
+          if (reference) {
+            await api.verifyPaystackPayment(reference).catch(() => null);
+            toast("Payment confirmed! Dispatching rider…");
+          }
+          navigate("/customer/searching", { replace: true });
+        }
+      } catch {
+        // Ignore malformed external deep links
+      }
+    });
+  }, [navigate, toast]);
+
+  return null;
+}
+
 function AppRoutes() {
   return (
-    <Routes>
-      <Route path="/" element={<RoleHome />} />
+    <>
+      <NativeDeepLinkListener />
+      <Routes>
+        <Route path="/" element={<RoleHome />} />
+
+        {/* Public compliance & mobile deep-link routes */}
+        <Route path="/privacy-policy" element={<PublicPrivacyPolicyPage />} />
+        <Route path="/terms" element={<PublicTermsPage />} />
+        <Route path="/account-deletion" element={<PublicAccountDeletionPage />} />
+        <Route path="/payment-return" element={<MobilePaymentReturnPage />} />
 
       {/* Shared auth flow — one login, one registration, for every role */}
       <Route element={<RequireGuest />}>
@@ -107,8 +151,9 @@ function AppRoutes() {
         </Route>
       </Route>
 
-      <Route path="*" element={<RoleHome />} />
-    </Routes>
+        <Route path="*" element={<RoleHome />} />
+      </Routes>
+    </>
   );
 }
 

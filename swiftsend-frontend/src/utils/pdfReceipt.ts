@@ -1,5 +1,7 @@
 import { formatDateTime } from "@/utils/formatters";
 
+import { isNativeMobile, shareBlobNatively } from "@/services/nativeBridge";
+
 export interface ReceiptData {
   receiptNumber: string;
   trackingNumber: string;
@@ -272,6 +274,11 @@ export function downloadReceiptPdf(data: ReceiptData): string {
   const blob = buildReceiptPdfBlob(data);
   const safeRef = (data.trackingNumber || data.receiptNumber || "receipt").replace(/[^a-zA-Z0-9_-]/g, "_");
   const filename = `SwiftSend-Receipt-${safeRef}.pdf`;
+
+  if (isNativeMobile()) {
+    shareBlobNatively(blob, filename, `SwiftSend Receipt #${safeRef}`).catch(() => {});
+    return filename;
+  }
 
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");

@@ -15,6 +15,7 @@ import { AdminModule } from "./modules/admin/admin.module.js";
 import { SmsModule } from "./modules/sms/sms.module.js";
 import { PaymentsModule } from "./modules/payments/payments.module.js";
 import { PricingModule } from "./modules/pricing/pricing.module.js";
+import { NotificationsModule } from "./modules/notifications/notifications.module.js";
 
 @Module({
   imports: [
@@ -29,6 +30,7 @@ import { PricingModule } from "./modules/pricing/pricing.module.js";
     ]),
     DatabaseModule,
     SmsModule,
+    NotificationsModule,
     PaymentsModule,
     AuthModule,
     UploadsModule,

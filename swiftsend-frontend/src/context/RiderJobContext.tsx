@@ -4,6 +4,7 @@ import * as api from "@/services/mockApi";
 import { hasActiveAuthToken } from "@/services/mockApi";
 import { IncomingRequest } from "@/services/mockApi";
 import { detectUserLocationInGhana, isWithinGhana, reverseGeocodeGhana } from "@/services/geoService";
+import { ensureNativeLocationPermission } from "@/services/nativeBridge";
 
 export interface RiderHub {
   id: string;
@@ -89,7 +90,12 @@ export const RiderJobProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   }, [isAuthenticatedRider]);
 
   const refreshGpsLocation = useCallback(async () => {
+<<<<<<< HEAD
     if (!isAuthenticatedRider) return;
+=======
+    const granted = await ensureNativeLocationPermission();
+    if (!granted) return;
+>>>>>>> 804c956 (feat: integrate native push notifications and account deletion functionality)
     const loc = await detectUserLocationInGhana();
     if (!loc) return;
     const next: RiderLocationState = {
@@ -157,39 +163,48 @@ export const RiderJobProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       return;
     }
 
+    let cancelled = false;
+    let watchId: number | null = null;
     let lastSentAt = 0;
-    const watchId = navigator.geolocation.watchPosition(
-      async (pos) => {
-        const lat = Number(pos.coords.latitude.toFixed(6));
-        const lng = Number(pos.coords.longitude.toFixed(6));
-        if (!isWithinGhana(lat, lng)) return;
 
-        const now = Date.now();
-        if (now - lastSentAt < 3000) return;
-        lastSentAt = now;
+    ensureNativeLocationPermission().then((granted) => {
+      if (cancelled || !granted) return;
+      watchId = navigator.geolocation.watchPosition(
+        async (pos) => {
+          const lat = Number(pos.coords.latitude.toFixed(6));
+          const lng = Number(pos.coords.longitude.toFixed(6));
+          if (!isWithinGhana(lat, lng)) return;
 
-        const addr = await reverseGeocodeGhana(lat, lng);
-        const next: RiderLocationState = {
-          lat,
-          lng,
-          label: addr.split(",")[0] || "Live GPS",
-          source: "gps",
-        };
-        setRiderLocation(next);
-        await api.updateRiderLocation(lat, lng, activeJobIdRef.current);
-      },
-      () => {
-        // Keep last known GPS or manual hub if watchPosition fails
-      },
-      {
-        enableHighAccuracy: true,
-        maximumAge: 3000,
-        timeout: 10000,
-      }
-    );
+          const now = Date.now();
+          if (now - lastSentAt < 3000) return;
+          lastSentAt = now;
+
+          const addr = await reverseGeocodeGhana(lat, lng);
+          const next: RiderLocationState = {
+            lat,
+            lng,
+            label: addr.split(",")[0] || "Live GPS",
+            source: "gps",
+          };
+          setRiderLocation(next);
+          await api.updateRiderLocation(lat, lng, activeJobIdRef.current);
+        },
+        () => {
+          // Keep last known GPS or manual hub if watchPosition fails
+        },
+        {
+          enableHighAccuracy: true,
+          maximumAge: 3000,
+          timeout: 10000,
+        }
+      );
+    });
 
     return () => {
-      navigator.geolocation.clearWatch(watchId);
+      cancelled = true;
+      if (watchId !== null) {
+        navigator.geolocation.clearWatch(watchId);
+      }
     };
   }, [isAuthenticatedRider, isOnline]);
 

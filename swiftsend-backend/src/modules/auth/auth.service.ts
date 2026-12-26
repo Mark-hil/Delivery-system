@@ -5,7 +5,7 @@ import {
   NotFoundException,
   BadRequestException,
 } from "@nestjs/common";
-import { randomInt } from "crypto";
+import { randomBytes, randomInt } from "crypto";
 import { JwtService } from "@nestjs/jwt";
 import { ConfigService } from "@nestjs/config";
 import * as bcrypt from "bcrypt";
@@ -545,6 +545,158 @@ export class AuthService {
     return {
       success: true,
       message: "Logged out successfully",
+    };
+  }
+
+  async deleteAccount(userId: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      include: {
+        customerProfile: true,
+        riderProfile: true,
+      },
+    });
+
+    if (!user) {
+      throw new NotFoundException("Account not found");
+    }
+
+    if (user.role === "admin") {
+      throw new BadRequestException("Admin accounts must be managed via the Admin Portal.");
+    }
+
+    if (user.customerProfile) {
+      const activeCustomerDelivery = await this.prisma.delivery.findFirst({
+        where: {
+          customerId: user.customerProfile.id,
+          status: { in: ["searching", "accepted", "arriving", "pickedUp", "inTransit"] },
+        },
+        select: { id: true },
+      });
+      if (activeCustomerDelivery) {
+        throw new BadRequestException(
+          "Please cancel or wait for your active delivery to finish before deleting your account."
+        );
+      }
+    }
+
+    if (user.riderProfile) {
+      const activeRiderDelivery = await this.prisma.delivery.findFirst({
+        where: {
+          riderId: user.riderProfile.id,
+          status: { in: ["accepted", "arriving", "pickedUp", "inTransit"] },
+        },
+        select: { id: true },
+      });
+      if (activeRiderDelivery) {
+        throw new BadRequestException(
+          "Please complete your active delivery before deleting your account."
+        );
+      }
+
+      const pendingWithdrawal = await this.prisma.riderWithdrawal?.findFirst?.({
+        where: {
+          riderId: user.riderProfile.id,
+          status: { in: ["Pending", "Processing"] },
+        },
+        select: { id: true },
+      });
+      if (pendingWithdrawal) {
+        throw new BadRequestException(
+          "You have a pending payout withdrawal. Please wait for it to finish before deleting your account."
+        );
+      }
+
+      await this.redis.removeRiderLocation?.(user.riderProfile.id).catch(() => null);
+    }
+
+    // Check if historical deliveries, payments, or ledger rows require anonymized retention
+    const [deliveryCount, paymentCount, walletTxnCount, earningCount, withdrawalCount] =
+      await Promise.all([
+        this.prisma.delivery.count({
+          where: {
+            OR: [
+              ...(user.customerProfile ? [{ customerId: user.customerProfile.id }] : []),
+              ...(user.riderProfile ? [{ riderId: user.riderProfile.id }] : []),
+            ],
+          },
+        }),
+        user.customerProfile
+          ? this.prisma.payment.count({ where: { customerId: user.customerProfile.id } })
+          : Promise.resolve(0),
+        user.customerProfile
+          ? this.prisma.walletTxn.count({ where: { customerId: user.customerProfile.id } })
+          : Promise.resolve(0),
+        user.riderProfile
+          ? this.prisma.riderEarning.count({ where: { riderId: user.riderProfile.id } })
+          : Promise.resolve(0),
+        user.riderProfile && this.prisma.riderWithdrawal?.count
+          ? this.prisma.riderWithdrawal.count({ where: { riderId: user.riderProfile.id } })
+          : Promise.resolve(0),
+      ]);
+
+    const hasFinancialOrDeliveryRecords =
+      deliveryCount + paymentCount + walletTxnCount + earningCount + withdrawalCount > 0;
+
+    if (!hasFinancialOrDeliveryRecords) {
+      await this.prisma.user.delete({ where: { id: user.id } });
+      return {
+        success: true,
+        deleted: true,
+        message: "Your SwiftSend account and personal data have been permanently deleted.",
+      };
+    }
+
+    const anonPasswordHash = await bcrypt.hash(randomBytes(24).toString("hex"), 10);
+    await this.prisma.$transaction(async (tx) => {
+      await tx.refreshToken.deleteMany({ where: { userId: user.id } });
+      await tx.deviceToken?.deleteMany?.({ where: { userId: user.id } });
+
+      if (user.riderProfile) {
+        await tx.riderDocument.deleteMany({ where: { riderId: user.riderProfile.id } });
+        await tx.riderProfile.update({
+          where: { id: user.riderProfile.id },
+          data: {
+            isOnline: false,
+            approvalStatus: "Suspended",
+            facePhotoUri: null,
+            lastLatitude: null,
+            lastLongitude: null,
+            payoutMethod: null,
+            payoutProviderCode: null,
+            payoutProviderName: null,
+            payoutAccountNumber: null,
+            payoutAccountName: null,
+          },
+        });
+      }
+
+      if (user.customerProfile) {
+        await tx.customerProfile.update({
+          where: { id: user.customerProfile.id },
+          data: {
+            avatarInitials: "DU",
+          },
+        });
+      }
+
+      await tx.user.update({
+        where: { id: user.id },
+        data: {
+          email: `deleted_${user.id}@deleted.swiftsend.app`,
+          phone: `deleted_${user.id}`,
+          fullName: "Deleted User",
+          passwordHash: anonPasswordHash,
+          status: "Suspended",
+        },
+      });
+    });
+
+    return {
+      success: true,
+      deleted: true,
+      anonymized: true,
+      message: "Your SwiftSend account has been closed and your personal information removed.",
     };
   }
 }

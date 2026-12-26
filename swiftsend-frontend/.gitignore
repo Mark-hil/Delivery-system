@@ -17,3 +17,15 @@ vite.config.d.ts
 
 *.log
 .env*.local
+
+# Native build caches & signing secrets
+android/.gradle/
+android/build/
+android/app/build/
+android/app/*.jks
+android/app/*.keystore
+android/app/google-services.json
+ios/App/build/
+ios/App/Pods/
+*.p12
+*.mobileprovision

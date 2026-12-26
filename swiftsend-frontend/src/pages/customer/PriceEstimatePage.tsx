@@ -8,6 +8,7 @@ import { Button } from "@/components/Button";
 import { useDelivery } from "@/context/DeliveryContext";
 import { useUI } from "@/context/UIContext";
 import * as api from "@/services/mockApi";
+import { isNativeMobile, openCheckoutBrowser } from "@/services/nativeBridge";
 import { formatCedis } from "@/utils/formatters";
 
 export const PriceEstimatePage: React.FC = () => {
@@ -77,14 +78,25 @@ export const PriceEstimatePage: React.FC = () => {
       const delivery = await confirmRequest(paymentMethod);
       if (!delivery) return;
 
-      const callbackUrl = `${window.location.origin}/customer/searching`;
+      const apiBase =
+        (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_API_BASE_URL ?? "";
+      const hostedOrigin = apiBase.startsWith("http")
+        ? new URL(apiBase).origin
+        : window.location.origin;
+      const callbackUrl = isNativeMobile()
+        ? `${hostedOrigin}/payment-return`
+        : `${window.location.origin}/customer/searching`;
       const init = await api.initializeDeliveryPayment(delivery.id, callbackUrl);
 
-      // If external Paystack hosted checkout URL, redirect browser
+      // If external Paystack hosted checkout URL, open in-app Capacitor Browser on mobile or redirect on web
       if (
         init.authorization_url.startsWith("http") &&
         !init.authorization_url.startsWith(window.location.origin)
       ) {
+        if (isNativeMobile()) {
+          await openCheckoutBrowser(init.authorization_url);
+          return;
+        }
         window.location.href = init.authorization_url;
         return;
       }

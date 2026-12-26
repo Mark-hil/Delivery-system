@@ -1,4 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
+<<<<<<< HEAD
+=======
+import L from "leaflet";
+>>>>>>> 804c956 (feat: integrate native push notifications and account deletion functionality)
 import "leaflet/dist/leaflet.css";
 import { loadGoogleMaps, onGoogleMapsAuthFailure } from "@/services/googleMaps";
 import {
@@ -256,6 +260,10 @@ export const MapBlock: React.FC<Props> = ({
       const { default: L } = await import("leaflet");
       if (cancelled || !mapContainerRef.current) return;
       cleanupMaps();
+<<<<<<< HEAD
+=======
+      if (!L) return;
+>>>>>>> 804c956 (feat: integrate native push notifications and account deletion functionality)
 
       // Lock zoom to street/city level (minZoom: 12) and restrict panning strictly to Ghana
       const map = L.map(mapContainerRef.current, {

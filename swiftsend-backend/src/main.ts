@@ -80,13 +80,15 @@ async function bootstrap() {
     },
   });
 
-  // Cross-Origin Resource Sharing (supports single origin or comma-separated list in FRONTEND_URL)
+  // Cross-Origin Resource Sharing (supports web FRONTEND_URL + Capacitor native mobile origins)
+  const capacitorOrigins = ["capacitor://localhost", "https://localhost", "http://localhost"];
   const rawOrigins = (process.env.FRONTEND_URL || "")
     .split(",")
     .map((o) => o.trim())
     .filter(Boolean);
+  const allowedCorsOrigins = Array.from(new Set([...rawOrigins, ...capacitorOrigins]));
   app.enableCors({
-    origin: rawOrigins.length > 1 ? rawOrigins : rawOrigins[0] || true,
+    origin: rawOrigins.length > 0 ? allowedCorsOrigins : true,
     credentials: true,
     methods: "GET,HEAD,PUT,PATCH,POST,DELETE,OPTIONS",
   });
@@ -154,7 +156,8 @@ async function bootstrap() {
         req.path === "/api" ||
         req.path.startsWith("/api/") ||
         req.path.startsWith("/uploads/") ||
-        req.path.startsWith("/socket.io")
+        req.path.startsWith("/socket.io") ||
+        req.path.startsWith("/.well-known/")
       ) {
         return next();
       }

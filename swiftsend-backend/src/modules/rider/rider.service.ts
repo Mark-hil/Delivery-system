@@ -11,6 +11,7 @@ import { PrismaService } from "../../database/prisma.service.js";
 import { RedisService } from "../../database/redis.service.js";
 import { DispatchGateway } from "../dispatch/dispatch.gateway.js";
 import { SettingsService } from "../settings/settings.service.js";
+import { NotificationsService } from "../notifications/notifications.service.js";
 import { ResubmitDocumentsDto } from "./dto/resubmit-documents.dto.js";
 import { RequestWithdrawalDto } from "./dto/request-withdrawal.dto.js";
 import { CreateSosAlertDto } from "./dto/create-sos-alert.dto.js";
@@ -41,7 +42,8 @@ export class RiderService {
     private readonly prisma: PrismaService,
     private readonly redis: RedisService,
     private readonly dispatchGateway: DispatchGateway,
-    @Optional() private readonly settingsService?: SettingsService
+    @Optional() private readonly settingsService?: SettingsService,
+    @Optional() private readonly notificationsService?: NotificationsService
   ) {}
 
   private async resolveRiderCoords(rider: {
@@ -179,6 +181,7 @@ export class RiderService {
     const delivery = await this.prisma.delivery.findUnique({
       where: { id: deliveryId },
       include: {
+        customer: { select: { userId: true } },
         rider: {
           include: {
             user: true,
@@ -192,6 +195,16 @@ export class RiderService {
       riderId: rider.id,
       riderName: rider.user.fullName,
     });
+
+    if (this.notificationsService && (delivery as any)?.customer?.userId) {
+      this.notificationsService
+        .sendToUsers([(delivery as any).customer.userId], {
+          title: "Rider assigned!",
+          body: `${rider.user.fullName} accepted your delivery and is heading to pickup.`,
+          data: { type: "delivery_accepted", deliveryId },
+        })
+        .catch(() => null);
+    }
 
     return formatted;
   }
@@ -253,6 +266,7 @@ export class RiderService {
     const updated = await this.prisma.delivery.findUnique({
       where: { id: deliveryId },
       include: {
+        customer: { select: { userId: true } },
         rider: {
           include: {
             user: true,
@@ -265,6 +279,16 @@ export class RiderService {
     this.dispatchGateway.broadcastStatusChange(deliveryId, "pickedUp", {
       riderId: rider.id,
     });
+
+    if (this.notificationsService && (updated as any)?.customer?.userId) {
+      this.notificationsService
+        .sendToUsers([(updated as any).customer.userId], {
+          title: "Package picked up",
+          body: "Your rider has collected your package and is en route to drop-off.",
+          data: { type: "delivery_picked_up", deliveryId },
+        })
+        .catch(() => null);
+    }
 
     return formatted;
   }
@@ -418,6 +442,16 @@ export class RiderService {
       riderId: rider.id,
       payout,
     });
+
+    if (this.notificationsService && delivery.customer?.userId) {
+      this.notificationsService
+        .sendToUsers([delivery.customer.userId], {
+          title: "Delivery completed!",
+          body: `Order #${delivery.trackingNumber} has been delivered successfully.`,
+          data: { type: "delivery_completed", deliveryId },
+        })
+        .catch(() => null);
+    }
 
     return {
       success: true,

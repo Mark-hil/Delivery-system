@@ -241,6 +241,45 @@ export async function logout(): Promise<void> {
   }
 }
 
+export async function deleteMyAccount(): Promise<{ message: string }> {
+  const res = await apiCall<{ success?: boolean; message?: string }>("/auth/account", {
+    method: "DELETE",
+  });
+  if (res.ok) {
+    clearAuthTokens();
+    return {
+      message:
+        res.data?.message || "Your SwiftSend account has been deleted.",
+    };
+  }
+  throw new Error("Could not reach the server to delete your account.");
+}
+
+export async function registerPushDeviceToken(
+  token: string,
+  platform: "ios" | "android" | "web"
+): Promise<void> {
+  try {
+    await apiCall("/notifications/device-token", {
+      method: "POST",
+      body: JSON.stringify({ token, platform }),
+    });
+  } catch {
+    // Non-fatal if offline
+  }
+}
+
+export async function unregisterPushDeviceToken(token: string): Promise<void> {
+  try {
+    await apiCall("/notifications/device-token", {
+      method: "DELETE",
+      body: JSON.stringify({ token }),
+    });
+  } catch {
+    // Non-fatal
+  }
+}
+
 // ---------------------------------------------------------------------------
 // In-memory demo state (no plaintext passwords or secrets in the client bundle)
 // ---------------------------------------------------------------------------

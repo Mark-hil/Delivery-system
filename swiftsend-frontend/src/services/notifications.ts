@@ -1,21 +1,31 @@
 import { RiderDocument } from "@/types";
 import { daysUntil } from "@/utils/formatters";
-
-// Same exported function names/signatures as the mobile build's notification
-// service, backed by the browser's Notification API instead of a native one.
-// Scheduled (non-immediate) reminders use setTimeout, so they only fire while
-// this tab stays open — a real deployment would move scheduling server-side
-// and deliver it as a web push notification instead.
+import { getNativePlatform, isNativeMobile } from "@/services/nativeBridge";
+import { registerPushDeviceToken, unregisterPushDeviceToken } from "@/services/mockApi";
+import { LocalNotifications } from "@capacitor/local-notifications";
+import { PushNotifications } from "@capacitor/push-notifications";
 
 let scheduledTimers: number[] = [];
+let activePushToken: string | null = null;
+let pushListenersRegistered = false;
 
 export async function registerForLocalNotifications(): Promise<boolean> {
+  if (isNativeMobile()) {
+    try {
+      const status = await LocalNotifications.checkPermissions();
+      if (status.display === "granted") return true;
+      const req = await LocalNotifications.requestPermissions();
+      return req.display === "granted";
+    } catch {
+      return false;
+    }
+  }
+
   if (typeof window === "undefined" || !("Notification" in window)) return false;
   if (Notification.permission === "granted") return true;
   if (Notification.permission === "denied") return false;
 
-  // Modern browsers require Notification.requestPermission() to be called inside
-  // a short-running user-generated event handler (click / keydown).
+  // Modern browsers require Notification.requestPermission() inside a user gesture handler
   return new Promise((resolve) => {
     const requestOnGesture = async () => {
       window.removeEventListener("pointerdown", requestOnGesture);
@@ -32,13 +42,67 @@ export async function registerForLocalNotifications(): Promise<boolean> {
   });
 }
 
+export async function registerNativePushNotifications(): Promise<void> {
+  if (!isNativeMobile()) return;
+  try {
+    let perm = await PushNotifications.checkPermissions();
+    if (perm.receive === "prompt") {
+      perm = await PushNotifications.requestPermissions();
+    }
+    if (perm.receive !== "granted") return;
+
+    if (!pushListenersRegistered) {
+      pushListenersRegistered = true;
+      PushNotifications.addListener("registration", async (token) => {
+        activePushToken = token.value;
+        await registerPushDeviceToken(token.value, getNativePlatform());
+      });
+      PushNotifications.addListener("pushNotificationReceived", (notification) => {
+        if (notification?.title || notification?.body) {
+          showLocalNotification(
+            notification.title || "SwiftSend",
+            notification.body || ""
+          );
+        }
+      });
+    }
+
+    await PushNotifications.register();
+    if (activePushToken) {
+      await registerPushDeviceToken(activePushToken, getNativePlatform());
+    }
+  } catch {
+    // Non-fatal if Firebase google-services.json / APNs entitlement is not yet attached
+  }
+}
+
+export async function unregisterNativePushNotifications(): Promise<void> {
+  if (!activePushToken) return;
+  const tok = activePushToken;
+  activePushToken = null;
+  await unregisterPushDeviceToken(tok);
+}
+
 function notify(title: string, body: string) {
+  if (isNativeMobile()) {
+    LocalNotifications.schedule({
+      notifications: [
+        {
+          id: Math.floor(Date.now() % 2_000_000_000),
+          title,
+          body,
+          schedule: { at: new Date(Date.now() + 250) },
+        },
+      ],
+    }).catch(() => {});
+    return;
+  }
+
   if (!("Notification" in window) || Notification.permission !== "granted") return;
   try {
     new Notification(title, { body, icon: "/logo-mark.png" });
   } catch {
-    // Some browsers (notably in-app webviews) throw on `new Notification()` —
-    // fail silently rather than crash the app over a non-critical reminder.
+    // Fail silently in unsupported webviews
   }
 }
 
@@ -48,11 +112,6 @@ export function showLocalNotification(title: string, body: string): void {
 
 const WARNING_WINDOWS_DAYS = [14, 7, 1];
 
-/**
- * Schedules local reminders for every required document that is within its warning
- * window, and fires immediately for anything already expired. Call this after login
- * and after a rider updates their documents.
- */
 export async function scheduleDocumentExpiryReminders(documents: RiderDocument[]): Promise<void> {
   scheduledTimers.forEach((id) => window.clearTimeout(id));
   scheduledTimers = [];
@@ -62,7 +121,10 @@ export async function scheduleDocumentExpiryReminders(documents: RiderDocument[]
     const remaining = daysUntil(doc.expiresAt);
 
     if (remaining <= 0) {
-      notify("Document expired", `Your ${doc.label} has expired. Upload a valid copy to keep accepting deliveries.`);
+      notify(
+        "Document expired",
+        `Your ${doc.label} has expired. Upload a valid copy to keep accepting deliveries.`
+      );
       continue;
     }
 

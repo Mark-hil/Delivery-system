@@ -29,7 +29,15 @@ export interface JoinDeliveryDto {
 @WebSocketGateway({
   namespace: "/dispatch",
   cors: {
-    origin: process.env.FRONTEND_URL,
+    origin: [
+      ...(process.env.FRONTEND_URL || "")
+        .split(",")
+        .map((o) => o.trim())
+        .filter(Boolean),
+      "capacitor://localhost",
+      "https://localhost",
+      "http://localhost",
+    ],
     credentials: true,
   },
 })

@@ -12,4 +12,7 @@ swiftsend-backend/.claude
 swiftsend-backend/.windsurf
 swiftsend-frontend/node_modules
 swiftsend-frontend/dist
+swiftsend-frontend/android
+swiftsend-frontend/ios
+swiftsend-frontend/assets
 

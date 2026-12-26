@@ -2,6 +2,7 @@ import React, { useRef, useState } from "react";
 import { RiderDocument } from "@/types";
 import { daysUntil, formatDate } from "@/utils/formatters";
 import { uploadMediaToCloud } from "@/services/mockApi";
+import { captureNativePhotoDataUrl, isNativeMobile } from "@/services/nativeBridge";
 
 interface Props {
   document: RiderDocument;
@@ -29,10 +30,32 @@ export const DocumentUploadRow: React.FC<Props> = ({ document, onChange }) => {
   const expiringSoon = document.expiresAt ? daysUntil(document.expiresAt) <= 14 : false;
   const hasRealPreview = Boolean(document.uri && !document.uri.startsWith("mock://"));
 
+  const handlePress = async () => {
+    if (isNativeMobile()) {
+      try {
+        const dataUrl = await captureNativePhotoDataUrl("prompt", "rear");
+        if (!dataUrl) return;
+        setUploading(true);
+        try {
+          const cloudUrl = await uploadMediaToCloud(dataUrl, "document");
+          onChange(cloudUrl);
+        } catch {
+          onChange(dataUrl);
+        } finally {
+          setUploading(false);
+        }
+        return;
+      } catch {
+        // Fall through to file input if user wants PDF or gallery picker
+      }
+    }
+    inputRef.current?.click();
+  };
+
   return (
     <button
       type="button"
-      onClick={() => inputRef.current?.click()}
+      onClick={handlePress}
       disabled={uploading}
       style={{
         display: "flex",

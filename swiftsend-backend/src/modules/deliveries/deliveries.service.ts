@@ -17,6 +17,7 @@ import { CreateDeliveryDto } from "./dto/create-delivery.dto.js";
 import { RateDeliveryDto } from "./dto/rate-delivery.dto.js";
 import type { CurrentUserPayload } from "../auth/decorators/current-user.decorator.js";
 import { SmsService } from "../sms/sms.service.js";
+import { NotificationsService } from "../notifications/notifications.service.js";
 
 function haversineDistanceKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
   const R = 6371;
@@ -96,6 +97,7 @@ export class DeliveriesService {
     private readonly smsService: SmsService,
     @Optional() private readonly configService?: ConfigService,
     @Optional() private readonly pricingService?: PricingService,
+    @Optional() private readonly notificationsService?: NotificationsService,
   ) {}
 
   // ---------------------------------------------------------
@@ -373,21 +375,35 @@ export class DeliveriesService {
         radiusKm
       );
       const nearbyIds = nearby.map((r) => r.riderId);
-      const eligibleRiderIds =
+      const eligibleRiders =
         nearbyIds.length && this.prisma.riderProfile?.findMany
-          ? (
-              await this.prisma.riderProfile.findMany({
-                where: {
-                  id: { in: nearbyIds },
-                  isOnline: true,
-                  approvalStatus: "Approved",
-                  vehicleType: dto.vehicleType,
-                },
-                select: { id: true },
-              })
-            ).map((r) => r.id)
-          : nearbyIds;
+          ? await this.prisma.riderProfile.findMany({
+              where: {
+                id: { in: nearbyIds },
+                isOnline: true,
+                approvalStatus: "Approved",
+                vehicleType: dto.vehicleType,
+              },
+              select: { id: true, userId: true },
+            })
+          : [];
+      const eligibleRiderIds = eligibleRiders.length
+        ? eligibleRiders.map((r) => r.id)
+        : nearbyIds;
       this.dispatchGateway.broadcastNewJob(formattedForRider, eligibleRiderIds);
+
+      if (this.notificationsService && eligibleRiders.length > 0) {
+        this.notificationsService
+          .sendToUsers(
+            eligibleRiders.map((r) => r.userId),
+            {
+              title: "New SwiftSend delivery nearby",
+              body: `${dto.pickupAddress.split(",")[0]} → ${dto.dropoffAddress.split(",")[0]} (${dto.distanceKm} km)`,
+              data: { type: "job_available", deliveryId: delivery.id },
+            }
+          )
+          .catch(() => null);
+      }
     } catch (err) {
       // Non-fatal if broadcast fails
     }
