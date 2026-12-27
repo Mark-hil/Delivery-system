@@ -146,6 +146,8 @@ export const ProfilePhotoEditor: React.FC<{
       </div>
       <input
         ref={inputRef}
+        id="profile-photo-upload"
+        name="profilePhoto"
         type="file"
         accept="image/jpeg,image/png,image/webp"
         className="visually-hidden"

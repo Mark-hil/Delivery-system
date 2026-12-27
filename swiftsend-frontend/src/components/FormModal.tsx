@@ -72,6 +72,8 @@ export const FormModal: React.FC<Props> = ({ visible, title, fields, initialValu
               </div>
             ) : (
               <input
+                id={`form-modal-${f.key}`}
+                name={f.key}
                 type={f.inputType ?? (f.type === "number" ? "number" : "text")}
                 value={values[f.key] ?? ""}
                 onChange={(e) => set(f.key, e.target.value)}

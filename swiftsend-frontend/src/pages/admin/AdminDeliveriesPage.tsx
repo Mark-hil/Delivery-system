@@ -208,6 +208,8 @@ export const AdminDeliveriesPage: React.FC = () => {
         </div>
         <div className="admin-topbar-actions">
           <input
+            id="admin-deliveries-search"
+            name="adminDeliveriesSearch"
             type="search"
             className="admin-search"
             placeholder="Search tracking #, customer, phone…"

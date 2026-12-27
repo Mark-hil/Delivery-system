@@ -1,9 +1,11 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useId, useRef, useState } from "react";
 import { isGoogleMapsConfigured, loadGoogleMaps } from "@/services/googleMaps";
 import { PlaceSuggestion, searchGhanaPlaces } from "@/services/geoService";
 
 interface Props {
   label: string;
+  id?: string;
+  name?: string;
   value: string;
   onChange: (value: string) => void;
   error?: string | null;
@@ -18,6 +20,8 @@ interface Props {
 
 export const TextField: React.FC<Props> = ({
   label,
+  id,
+  name,
   value,
   onChange,
   error,
@@ -33,6 +37,9 @@ export const TextField: React.FC<Props> = ({
   const [focused, setFocused] = useState(false);
   const [suggestions, setSuggestions] = useState<PlaceSuggestion[]>([]);
   const [loadingPlaces, setLoadingPlaces] = useState(false);
+  const generatedId = useId().replace(/:/g, "");
+  const inputId = id ?? generatedId;
+  const inputName = name ?? inputId;
 
   const inputRef = useRef<HTMLInputElement | null>(null);
   const onChangeRef = useRef(onChange);
@@ -105,11 +112,13 @@ export const TextField: React.FC<Props> = ({
 
   return (
     <div className={`field ${error ? "has-error" : ""}`} style={{ position: "relative" }}>
-      <label>{label}</label>
+      <label htmlFor={inputId}>{label}</label>
       <div className="box">
         {dotColor && <span className="dot" style={{ background: dotColor }} />}
         <input
           ref={inputRef}
+          id={inputId}
+          name={inputName}
           type={isPassword ? (hidden ? "password" : "text") : type}
           value={value}
           placeholder={placeholder}

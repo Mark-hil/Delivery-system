@@ -180,6 +180,9 @@ export const RiderDashboardPage: React.FC = () => {
             </div>
           </div>
           <select
+            id="rider-operating-zone"
+            name="riderOperatingZone"
+            aria-label="Rider operating zone"
             value={
               riderLocation?.source === "hub"
                 ? GHANA_RIDER_HUBS.find((h) => h.label === riderLocation.label)?.id ?? ""

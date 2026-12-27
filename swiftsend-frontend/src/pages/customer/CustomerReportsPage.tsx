@@ -219,6 +219,8 @@ export const CustomerReportsPage: React.FC = () => {
         </div>
 
         <input
+          id="customer-reports-search"
+          name="customerReportsSearch"
           type="search"
           className="admin-search"
           placeholder="Search tracking #, route, reference…"

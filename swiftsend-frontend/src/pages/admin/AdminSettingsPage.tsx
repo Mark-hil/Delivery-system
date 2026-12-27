@@ -292,6 +292,9 @@ export const AdminSettingsPage: React.FC = () => {
           <p style={{ fontWeight: 600, fontSize: 13.5, marginBottom: 8 }}>Live fare preview calculator</p>
           <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center", marginBottom: 10 }}>
             <select
+              id="preview-vehicle"
+              name="previewVehicle"
+              aria-label="Vehicle type for fare preview"
               value={previewVehicle}
               onChange={(e) => setPreviewVehicle(e.target.value as VehicleTariff["vehicleType"])}
               style={{ padding: "6px 10px", borderRadius: 8, border: "1px solid var(--line)", fontSize: 12.5 }}
@@ -303,6 +306,9 @@ export const AdminSettingsPage: React.FC = () => {
               ))}
             </select>
             <input
+              id="preview-distance"
+              name="previewDistanceKm"
+              aria-label="Distance in kilometers for fare preview"
               type="number"
               min={0.5}
               step={0.5}

@@ -320,6 +320,8 @@ export const AdminPaymentsPage: React.FC = () => {
         </div>
         <div className="admin-topbar-actions">
           <input
+            id="admin-payments-search"
+            name="adminPaymentsSearch"
             type="search"
             className="admin-search"
             placeholder="Search tracking # or user…"

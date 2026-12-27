@@ -1,4 +1,4 @@
-import React, { useRef } from "react";
+import React, { useId, useRef } from "react";
 
 interface Props {
   length?: number;
@@ -8,6 +8,7 @@ interface Props {
 
 export const OtpInput: React.FC<Props> = ({ length = 6, value, onChange }) => {
   const inputs = useRef<(HTMLInputElement | null)[]>([]);
+  const inputId = useId().replace(/:/g, "");
   const digits = value.split("").concat(Array(length).fill("")).slice(0, length);
 
   const handleChange = (text: string, index: number) => {
@@ -30,6 +31,8 @@ export const OtpInput: React.FC<Props> = ({ length = 6, value, onChange }) => {
         <input
           key={i}
           ref={(el) => (inputs.current[i] = el)}
+          id={`${inputId}-digit-${i + 1}`}
+          name={`${inputId}-digit-${i + 1}`}
           className={`otp-box ${d ? "filled" : ""}`}
           value={d}
           onChange={(e) => handleChange(e.target.value, i)}

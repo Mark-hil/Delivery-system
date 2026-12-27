@@ -50,6 +50,8 @@ export const DocumentUploadRow: React.FC<Props> = ({ document, onChange }) => {
     >
       <input
         ref={inputRef}
+        id={`rider-document-${document.kind}`}
+        name={`riderDocument-${document.kind}`}
         type="file"
         accept="image/*,application/pdf"
         capture="environment"

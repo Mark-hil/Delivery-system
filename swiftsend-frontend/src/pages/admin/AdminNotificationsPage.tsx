@@ -119,6 +119,8 @@ export const AdminNotificationsPage: React.FC = () => {
         </div>
         <div className="admin-topbar-actions">
           <input
+            id="admin-notifications-search"
+            name="adminNotificationsSearch"
             type="search"
             className="admin-search"
             placeholder="Search customer, rider, tracking #…"

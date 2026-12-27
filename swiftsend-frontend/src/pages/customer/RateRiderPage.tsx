@@ -46,9 +46,11 @@ export const RateRiderPage: React.FC = () => {
           <div className="laptop-card">
             <StarRating value={stars} onChange={setStars} />
 
-            <p style={{ margin: "0 22px 8px", fontWeight: 600, fontSize: 12, color: "var(--ink-soft)" }}>Add a comment (optional)</p>
+            <label htmlFor="delivery-comment" style={{ display: "block", margin: "0 22px 8px", fontWeight: 600, fontSize: 12, color: "var(--ink-soft)" }}>Add a comment (optional)</label>
             <div className="field" style={{ margin: "0 22px 18px" }}>
               <textarea
+                id="delivery-comment"
+                name="deliveryComment"
                 placeholder="Fast and careful with the package…"
                 value={comment}
                 onChange={(e) => setComment(e.target.value)}

@@ -169,6 +169,8 @@ export const OrdersPage: React.FC = () => {
           ))}
         </div>
         <input
+          id="orders-search"
+          name="ordersSearch"
           type="search"
           className="admin-search"
           placeholder="Search tracking # or route…"

@@ -161,7 +161,15 @@ export const FaceCapture: React.FC<Props> = ({ value, onChange }) => {
           <button type="button" className="link-text" style={{ background: "none", border: "none", fontSize: 12 }} onClick={() => fileInputRef.current?.click()}>
             Upload a photo instead
           </button>
-          <input ref={fileInputRef} type="file" accept="image/*" style={{ display: "none" }} onChange={handleFile} />
+          <input
+            ref={fileInputRef}
+            id="face-photo-upload"
+            name="facePhoto"
+            type="file"
+            accept="image/*"
+            style={{ display: "none" }}
+            onChange={handleFile}
+          />
         </div>
       )}
     </div>

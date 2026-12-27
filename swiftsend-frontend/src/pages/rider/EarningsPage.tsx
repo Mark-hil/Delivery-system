@@ -511,10 +511,12 @@ export const EarningsPage: React.FC = () => {
 
             {/* Provider Dropdown */}
             <div style={{ marginBottom: 12 }}>
-              <label style={{ display: "block", fontSize: 12, fontWeight: 600, marginBottom: 5 }}>
+              <label htmlFor="withdrawal-provider" style={{ display: "block", fontSize: 12, fontWeight: 600, marginBottom: 5 }}>
                 {method === "mobile_money" ? "Mobile Money Network" : "Bank (GHIPSS)"}
               </label>
               <select
+                id="withdrawal-provider"
+                name="withdrawalProvider"
                 value={selectedProvider.code}
                 onChange={(e) => setProviderCode(e.target.value)}
                 style={{
@@ -536,10 +538,12 @@ export const EarningsPage: React.FC = () => {
 
             {/* Account / MoMo Number */}
             <div style={{ marginBottom: 12 }}>
-              <label style={{ display: "block", fontSize: 12, fontWeight: 600, marginBottom: 5 }}>
+              <label htmlFor="withdrawal-account-number" style={{ display: "block", fontSize: 12, fontWeight: 600, marginBottom: 5 }}>
                 {method === "mobile_money" ? "Mobile Money Number" : "Account Number"}
               </label>
               <input
+                id="withdrawal-account-number"
+                name="withdrawalAccountNumber"
                 type="tel"
                 value={accountNumber}
                 onChange={(e) => setAccountNumber(e.target.value)}
@@ -558,10 +562,12 @@ export const EarningsPage: React.FC = () => {
 
             {/* Account Holder Name */}
             <div style={{ marginBottom: 12 }}>
-              <label style={{ display: "block", fontSize: 12, fontWeight: 600, marginBottom: 5 }}>
+              <label htmlFor="withdrawal-account-name" style={{ display: "block", fontSize: 12, fontWeight: 600, marginBottom: 5 }}>
                 Registered Account Name
               </label>
               <input
+                id="withdrawal-account-name"
+                name="withdrawalAccountName"
                 type="text"
                 value={accountName}
                 onChange={(e) => setAccountName(e.target.value)}
@@ -578,10 +584,12 @@ export const EarningsPage: React.FC = () => {
 
             {/* Withdrawal Amount + Quick Presets */}
             <div style={{ marginBottom: 14 }}>
-              <label style={{ display: "block", fontSize: 12, fontWeight: 600, marginBottom: 5 }}>
+              <label htmlFor="withdrawal-amount" style={{ display: "block", fontSize: 12, fontWeight: 600, marginBottom: 5 }}>
                 Amount to withdraw (GH₵)
               </label>
               <input
+                id="withdrawal-amount"
+                name="withdrawalAmount"
                 type="number"
                 step="0.01"
                 min={minAmount}

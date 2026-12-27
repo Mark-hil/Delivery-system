@@ -169,6 +169,8 @@ export const PriceEstimatePage: React.FC = () => {
 
                     <div className="promo-input-row">
                       <input
+                        id="promo-code"
+                        name="promoCode"
                         type="text"
                         value={promoInput}
                         disabled={validatingPromo || Boolean(appliedPromo?.valid)}

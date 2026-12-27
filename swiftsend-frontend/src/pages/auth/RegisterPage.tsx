@@ -175,7 +175,7 @@ export const RegisterPage: React.FC = () => {
 
       <div style={{ padding: "12px 22px 0", display: "flex", flexDirection: "column", gap: 10 }}>
         <label style={{ display: "flex", alignItems: "flex-start", gap: 9, fontSize: 12, lineHeight: 1.45 }}>
-          <input type="checkbox" checked={agreedPolicy} onChange={(event) => setAgreedPolicy(event.target.checked)} style={{ marginTop: 3 }} />
+          <input id="policy-agreement" name="policyAgreement" type="checkbox" checked={agreedPolicy} onChange={(event) => setAgreedPolicy(event.target.checked)} style={{ marginTop: 3 }} />
           <span>
             I agree to the{" "}
             <button type="button" className="link-text" style={{ background: "none", border: "none", padding: 0, fontSize: "inherit" }} onClick={() => setPolicyModal(role)}>
@@ -186,7 +186,7 @@ export const RegisterPage: React.FC = () => {
         </label>
         {errors.policy && <span style={{ color: "var(--danger)", fontSize: 11 }}>{errors.policy}</span>}
         <label style={{ display: "flex", alignItems: "flex-start", gap: 9, fontSize: 12, lineHeight: 1.45 }}>
-          <input type="checkbox" checked={agreedPrivacy} onChange={(event) => setAgreedPrivacy(event.target.checked)} style={{ marginTop: 3 }} />
+          <input id="privacy-agreement" name="privacyAgreement" type="checkbox" checked={agreedPrivacy} onChange={(event) => setAgreedPrivacy(event.target.checked)} style={{ marginTop: 3 }} />
           <span>
             I agree to the{" "}
             <button type="button" className="link-text" style={{ background: "none", border: "none", padding: 0, fontSize: "inherit" }} onClick={() => setPolicyModal("privacy")}>
