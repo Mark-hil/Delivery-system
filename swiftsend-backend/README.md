@@ -196,7 +196,7 @@ The repository-root [`Dockerfile`](../Dockerfile) builds the frontend and API in
 Set these environment variables in the Render service:
 
 - `NODE_ENV=production`
-- `DATABASE_URL` to the Neon pooled URL and `DIRECT_URL` to the Neon direct URL. The container runs Prisma migrations before starting the API.
+- `DATABASE_URL` to the Neon pooled URL and `DIRECT_URL` to the Neon direct URL. The container applies Prisma migrations before starting the API. It retries up to five times, at five-second intervals, only when Prisma reports `P1002` with an advisory-lock timeout; other migration errors fail immediately, and exhausted retries still fail the deploy.
 - `JWT_ACCESS_SECRET` and `JWT_REFRESH_SECRET` to separate, strong secrets.
 - `PAYSTACK_SECRET_KEY` to a live key (production startup rejects a missing key or mock mode); set the matching `PAYSTACK_PUBLIC_KEY`, `PAYSTACK_WEBHOOK_SECRET`, and `PAYSTACK_MOCK=false`.
 - `FRONTEND_URL` to the exact public frontend origin, including `https://` and with no path or trailing slash, for example `https://your-service.onrender.com`. If the frontend uses a separate domain, use that frontend's origin instead.
@@ -207,4 +207,4 @@ The callback-origin check is an open-redirect protection, not an error to bypass
 
 If deploying the frontend and backend as separate Render services, set the frontend build variables `VITE_API_BASE_URL` and `VITE_WS_URL` to the backend's public URLs ending in `/api` and `/dispatch`, respectively. The frontend's Nginx configuration serves static files only; it does not proxy `/api` or WebSocket traffic.
 
-If Render shows **502 Bad Gateway**, inspect the web service's deploy/runtime logs first. This container runs `prisma migrate deploy` before `node dist/main`; failed migrations, an unreachable database, or missing production secrets prevent the API from starting and commonly cause the 502. Once the service is live, check `https://<your-service>.onrender.com/api/health`; it should return `{"status":"ok","database":"up",...}`.
+If Render shows **502 Bad Gateway**, inspect the web service's deploy/runtime logs first. This container runs `prisma migrate deploy` before `node dist/main`; transient advisory-lock timeouts are retried, while other failed migrations, an unreachable database, or missing production secrets still prevent the API from starting and commonly cause the 502. Once the service is live, check `https://<your-service>.onrender.com/api/health`; it should return `{"status":"ok","database":"up",...}`.

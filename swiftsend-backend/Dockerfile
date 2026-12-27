@@ -14,6 +14,7 @@ RUN npm ci --no-audit --no-fund || npm install --no-audit --no-fund
 # Generate Prisma Client cleanly at build time
 COPY prisma ./prisma
 COPY prisma7.config.ts ./
+COPY scripts/start.sh ./scripts/start.sh
 RUN npx prisma generate --config prisma7.config.ts
 
 # Copy TypeScript source and build production NestJS bundle
@@ -24,6 +25,6 @@ RUN npm run build && mkdir -p uploads
 ENV NODE_ENV=production
 EXPOSE 4000
 
-# Apply pending Prisma migrations on Neon (uses DIRECT_URL if set) and start NestJS
-CMD ["sh", "-c", "npx prisma migrate deploy --config prisma7.config.ts && node dist/main"]
+# Apply pending Prisma migrations and start NestJS, retrying only transient advisory-lock timeouts.
+CMD ["sh", "scripts/start.sh"]
 

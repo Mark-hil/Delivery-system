@@ -39,6 +39,7 @@ RUN npm ci --no-audit --no-fund || npm install --no-audit --no-fund
 
 COPY swiftsend-backend/prisma ./prisma
 COPY swiftsend-backend/prisma7.config.ts ./
+COPY swiftsend-backend/scripts/start.sh ./scripts/start.sh
 RUN npx prisma generate --config prisma7.config.ts
 
 COPY swiftsend-backend/tsconfig.json swiftsend-backend/tsconfig.build.json swiftsend-backend/nest-cli.json ./
@@ -51,4 +52,4 @@ COPY --from=frontend-builder /frontend/dist ./public
 ENV NODE_ENV=production
 EXPOSE 4000
 
-CMD ["sh", "-c", "npx prisma migrate deploy --config prisma7.config.ts && node dist/main"]
+CMD ["sh", "scripts/start.sh"]
