@@ -27,8 +27,8 @@ Enterprise-grade **NestJS 11 + TypeScript + Prisma 7 (PostgreSQL) + Redis + Sock
 - **Clean Frontend Bundle:** `swiftsend-frontend/.env` contains only public API/WebSocket base URLs (`VITE_API_BASE_URL`, `VITE_WS_URL`). No plaintext passwords or API keys exist in the frontend code.
 
 ### 2.2 PostgreSQL Row-Level Security (RLS)
-- **Database-Level Isolation:** Migration [`20261108135000_enable_row_level_security`](prisma/migrations/20261108135000_enable_row_level_security/migration.sql) enables and forces Row-Level Security (`ENABLE ROW LEVEL SECURITY` + `FORCE ROW LEVEL SECURITY`) on all 12 database tables:
-  - `User`, `RefreshToken`, `CustomerProfile`, `RiderProfile`, `AdminProfile`, `RiderDocument`, `Delivery`, `Payment`, `PaymentWebhookEvent`, `WalletTxn`, `RiderEarning`, `PlatformSettings`.
+- **Database-Level Isolation:** Migrations enable and force Row-Level Security (`ENABLE ROW LEVEL SECURITY` + `FORCE ROW LEVEL SECURITY`) on all 13 database tables:
+  - `User`, `RefreshToken`, `CustomerProfile`, `RiderProfile`, `AdminProfile`, `RiderDocument`, `RiderSosAlert`, `Delivery`, `Payment`, `PaymentWebhookEvent`, `WalletTxn`, `RiderEarning`, `PlatformSettings`.
 - **Session Context Binding:** [`PrismaService.withRlsContext`](src/database/prisma.service.ts) scopes database transactions to the authenticated actor by setting `app.current_user_id` and `app.current_user_role` locally (`set_config(..., true)`).
 
 ### 2.3 Record Ownership Checks (BOLA / IDOR Protection)
@@ -40,6 +40,7 @@ Every endpoint verifies that the authenticated user owns the target resource bef
 - **Rider Operations (`RiderService`):**
   - `POST /api/rider/jobs/:id/accept`: Requires `rider.approvalStatus === "Approved"` and all required `RiderDocument` records to have `isVerified === true` and non-expired `expiresAt`. Uses atomic conditional `updateMany({ where: { id, status: "searching", riderId: null } })` to prevent double-claiming.
   - `POST /api/rider/jobs/:id/pickup` & `POST /api/rider/jobs/:id/complete`: Verifies `delivery.riderId === rider.id` (`403 Forbidden` otherwise) and uses atomic status transitions.
+  - `POST /api/rider/sos`: Records an emergency alert using the authenticated rider identity; administrators review recent alerts at `GET /api/admin/sos-alerts`.
 - **Payments (`PaymentsService`):**
   - `POST /api/payments/delivery/initialize`: Verifies `delivery.customerId === customer.id`.
   - `GET /api/payments/verify/:reference`: Verifies the payment record belongs to `currentUser.userId` (or `role === "admin"`).

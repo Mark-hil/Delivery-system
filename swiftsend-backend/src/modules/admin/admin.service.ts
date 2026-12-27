@@ -554,6 +554,31 @@ export class AdminService {
     return rider;
   }
 
+  async getRiderSosAlerts() {
+    const alerts = await this.prisma.riderSosAlert.findMany({
+      take: 100,
+      orderBy: { createdAt: "desc" },
+      include: {
+        rider: {
+          include: {
+            user: { select: { fullName: true, phone: true } },
+          },
+        },
+      },
+    });
+
+    return alerts.map((alert) => ({
+      id: alert.id,
+      riderId: alert.riderId,
+      riderName: alert.rider.user.fullName,
+      riderPhone: alert.rider.user.phone,
+      lat: alert.latitude,
+      lng: alert.longitude,
+      locationLabel: alert.locationLabel,
+      createdAt: alert.createdAt.toISOString(),
+    }));
+  }
+
   async updateRiderApproval(id: string, dto: UpdateRiderApprovalDto) {
     const rider = await this.prisma.$transaction(async (tx) => {
       const current = await tx.riderProfile.findUnique({ where: { id }, select: { userId: true } });

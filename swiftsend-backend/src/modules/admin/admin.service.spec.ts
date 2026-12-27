@@ -120,4 +120,50 @@ describe("AdminService user and rider actions", () => {
     });
     expect(tx.refreshToken.deleteMany).toHaveBeenCalledWith({ where: { userId: "user-1" } });
   });
+
+  it("returns recent SOS alerts with server-owned rider details", async () => {
+    const createdAt = new Date("2026-12-27T01:00:00.000Z");
+    const prisma = {
+      riderSosAlert: {
+        findMany: vi.fn().mockResolvedValue([
+          {
+            id: "sos-alert-1",
+            riderId: "rider-1",
+            latitude: 5.556,
+            longitude: -0.1826,
+            locationLabel: "Osu",
+            createdAt,
+            rider: {
+              user: { fullName: "Ama Rider", phone: "0248125567" },
+            },
+          },
+        ]),
+      },
+    };
+    const service = new AdminService(prisma as never, {} as never);
+
+    await expect(service.getRiderSosAlerts()).resolves.toEqual([
+      {
+        id: "sos-alert-1",
+        riderId: "rider-1",
+        riderName: "Ama Rider",
+        riderPhone: "0248125567",
+        lat: 5.556,
+        lng: -0.1826,
+        locationLabel: "Osu",
+        createdAt: createdAt.toISOString(),
+      },
+    ]);
+    expect(prisma.riderSosAlert.findMany).toHaveBeenCalledWith({
+      take: 100,
+      orderBy: { createdAt: "desc" },
+      include: {
+        rider: {
+          include: {
+            user: { select: { fullName: true, phone: true } },
+          },
+        },
+      },
+    });
+  });
 });

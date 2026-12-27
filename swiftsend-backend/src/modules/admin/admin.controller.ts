@@ -139,6 +139,13 @@ export class AdminController {
     return this.adminService.getRiders(approvalStatus);
   }
 
+  @Get("sos-alerts")
+  @ApiOperation({ summary: "List recent rider emergency SOS alerts" })
+  @ApiResponse({ status: 200, description: "Recent rider SOS alerts" })
+  async getRiderSosAlerts() {
+    return this.adminService.getRiderSosAlerts();
+  }
+
   @Get("riders/:id")
   @ApiOperation({ summary: "Get rider details and uploaded documents" })
   async getRiderById(@Param("id") id: string) {

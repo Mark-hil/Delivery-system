@@ -16,6 +16,7 @@ import { ToggleStatusDto } from "./dto/toggle-status.dto.js";
 import { ResubmitDocumentsDto } from "./dto/resubmit-documents.dto.js";
 import { UpdateLocationDto } from "./dto/update-location.dto.js";
 import { RequestWithdrawalDto } from "./dto/request-withdrawal.dto.js";
+import { CreateSosAlertDto } from "./dto/create-sos-alert.dto.js";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard.js";
 import { RolesGuard } from "../auth/guards/roles.guard.js";
 import { Roles } from "../auth/decorators/roles.decorator.js";
@@ -143,6 +144,16 @@ export class RiderController {
     @Body() dto: UpdateLocationDto
   ) {
     return this.riderService.updateLocation(user.userId, dto.lat, dto.lng, dto.deliveryId);
+  }
+
+  @Post("sos")
+  @ApiOperation({ summary: "Record a rider emergency SOS alert" })
+  @ApiResponse({ status: 201, description: "SOS alert recorded for safety support" })
+  async createSosAlert(
+    @CurrentUser() user: CurrentUserPayload,
+    @Body() dto: CreateSosAlertDto
+  ) {
+    return this.riderService.createSosAlert(user.userId, dto);
   }
 
   @Post("documents")

@@ -2870,25 +2870,41 @@ export interface RiderSosAlert {
 
 const SOS_STORAGE_KEY = "swiftsend:rider-sos-alerts";
 
-export async function triggerRiderSos(input: Omit<RiderSosAlert, "id" | "createdAt">): Promise<RiderSosAlert> {
+export async function triggerRiderSos(
+  input: Omit<RiderSosAlert, "id" | "createdAt">
+): Promise<{ alert: RiderSosAlert; synced: boolean }> {
   const alert: RiderSosAlert = {
     ...input,
     id: `sos-${Date.now()}`,
     createdAt: new Date().toISOString(),
   };
+  let savedAlert = alert;
+  let synced = false;
+
   try {
-    await apiCall("/rider/sos", { method: "POST", body: JSON.stringify(alert) });
-  } catch {
-    // The local alert remains available to superadmin fallback notifications.
+    const response = await apiCall<RiderSosAlert>("/rider/sos", {
+      method: "POST",
+      body: JSON.stringify({
+        lat: input.lat,
+        lng: input.lng,
+        locationLabel: input.locationLabel,
+      }),
+    });
+    if (response.ok) {
+      savedAlert = response.data;
+      synced = true;
+    }
+  } finally {
+    try {
+      const raw = localStorage.getItem(SOS_STORAGE_KEY);
+      const existing = raw ? (JSON.parse(raw) as RiderSosAlert[]) : [];
+      localStorage.setItem(SOS_STORAGE_KEY, JSON.stringify([savedAlert, ...existing].slice(0, 50)));
+    } catch {
+      // Keep the API result even if browser storage is unavailable.
+    }
   }
-  try {
-    const raw = localStorage.getItem(SOS_STORAGE_KEY);
-    const existing = raw ? (JSON.parse(raw) as RiderSosAlert[]) : [];
-    localStorage.setItem(SOS_STORAGE_KEY, JSON.stringify([alert, ...existing].slice(0, 50)));
-  } catch {
-    // Ignore browser storage restrictions.
-  }
-  return alert;
+
+  return { alert: savedAlert, synced };
 }
 
 export function fetchLocalRiderSosAlerts(): RiderSosAlert[] {
@@ -2901,8 +2917,8 @@ export function fetchLocalRiderSosAlerts(): RiderSosAlert[] {
 }
 
 export async function fetchAdminNotifications(): Promise<AdminNotificationItem[]> {
-  const [backendRes, deliveries, payments, riders, users] = await Promise.all([
-    apiCall<AdminNotificationItem[]>("/admin/notifications").catch(() => ({ ok: false as const })),
+  const [sosRes, deliveries, payments, riders, users] = await Promise.all([
+    apiCall<RiderSosAlert[]>("/admin/sos-alerts").catch(() => ({ ok: false as const })),
     fetchAdminDeliveries(),
     fetchAdminPayments(),
     fetchAdminRiders(),
@@ -2916,10 +2932,6 @@ export async function fetchAdminNotifications(): Promise<AdminNotificationItem[]
     seen.add(item.id);
     items.push(item);
   };
-
-  if (backendRes.ok && Array.isArray(backendRes.data)) {
-    backendRes.data.forEach((n) => push(n));
-  }
 
   // Customer & Rider delivery activity
   for (const d of deliveries) {
@@ -3078,7 +3090,11 @@ export async function fetchAdminNotifications(): Promise<AdminNotificationItem[]
   }
 
   // Rider safety alerts initiated from the SOS control.
-  for (const alert of fetchLocalRiderSosAlerts()) {
+  const sosAlerts = [
+    ...(sosRes.ok && Array.isArray(sosRes.data) ? sosRes.data : []),
+    ...fetchLocalRiderSosAlerts(),
+  ];
+  for (const alert of sosAlerts) {
     const location = alert.locationLabel
       ? `${alert.locationLabel}${alert.lat !== null && alert.lng !== null ? ` (${alert.lat.toFixed(5)}, ${alert.lng.toFixed(5)})` : ""}`
       : alert.lat !== null && alert.lng !== null

@@ -150,6 +150,20 @@ model RiderProfile {
   deliveries  Delivery[]        @relation("RiderDeliveries")
   earnings    RiderEarning[]
   withdrawals RiderWithdrawal[]
+  sosAlerts   RiderSosAlert[]
+}
+
+model RiderSosAlert {
+  id            String       @id @default(uuid())
+  riderId       String
+  rider         RiderProfile @relation(fields: [riderId], references: [id], onDelete: Cascade)
+  latitude      Float?
+  longitude     Float?
+  locationLabel String?
+  createdAt     DateTime     @default(now())
+
+  @@index([riderId, createdAt])
+  @@index([createdAt])
 }
 
 model AdminProfile {

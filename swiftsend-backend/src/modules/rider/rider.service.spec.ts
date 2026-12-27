@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { ForbiddenException } from "@nestjs/common";
+import { ForbiddenException, NotFoundException } from "@nestjs/common";
 import { RiderService } from "./rider.service.js";
 
 function makeRider(overrides: Record<string, any> = {}) {
@@ -210,6 +210,66 @@ describe("RiderService Location-Aware Dispatch", () => {
     await expect(svcMismatch.acceptJob("user-accra", "del-truck")).rejects.toThrow(
       ForbiddenException
     );
+  });
+
+  it("records SOS alerts using the authenticated rider profile", async () => {
+    const createdAt = new Date("2026-12-27T01:00:00.000Z");
+    const rider = {
+      id: "rider-accra",
+      userId: "user-accra",
+      user: { fullName: "Ama Rider", phone: "0248125567" },
+    };
+    const createdAlert = {
+      id: "sos-alert-1",
+      riderId: rider.id,
+      latitude: 5.556,
+      longitude: -0.1826,
+      locationLabel: "Osu",
+      createdAt,
+    };
+    const prismaMock: any = {
+      riderProfile: { findUnique: vi.fn().mockResolvedValue(rider) },
+      riderSosAlert: { create: vi.fn().mockResolvedValue(createdAlert) },
+    };
+    const svc = new RiderService(prismaMock, {} as any, {} as any);
+
+    await expect(
+      svc.createSosAlert("user-accra", {
+        lat: 5.556,
+        lng: -0.1826,
+        locationLabel: " Osu ",
+      })
+    ).resolves.toEqual({
+      id: "sos-alert-1",
+      riderId: "rider-accra",
+      riderName: "Ama Rider",
+      riderPhone: "0248125567",
+      lat: 5.556,
+      lng: -0.1826,
+      locationLabel: "Osu",
+      createdAt: createdAt.toISOString(),
+    });
+    expect(prismaMock.riderSosAlert.create).toHaveBeenCalledWith({
+      data: {
+        riderId: "rider-accra",
+        latitude: 5.556,
+        longitude: -0.1826,
+        locationLabel: "Osu",
+      },
+    });
+  });
+
+  it("rejects SOS creation when the authenticated user has no rider profile", async () => {
+    const prismaMock: any = {
+      riderProfile: { findUnique: vi.fn().mockResolvedValue(null) },
+      riderSosAlert: { create: vi.fn() },
+    };
+    const svc = new RiderService(prismaMock, {} as any, {} as any);
+
+    await expect(svc.createSosAlert("user-without-rider", {})).rejects.toThrow(
+      NotFoundException
+    );
+    expect(prismaMock.riderSosAlert.create).not.toHaveBeenCalled();
   });
 });
 

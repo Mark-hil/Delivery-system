@@ -13,6 +13,7 @@ import { DispatchGateway } from "../dispatch/dispatch.gateway.js";
 import { SettingsService } from "../settings/settings.service.js";
 import { ResubmitDocumentsDto } from "./dto/resubmit-documents.dto.js";
 import { RequestWithdrawalDto } from "./dto/request-withdrawal.dto.js";
+import { CreateSosAlertDto } from "./dto/create-sos-alert.dto.js";
 
 function haversineDistanceKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
   const R = 6371;
@@ -857,6 +858,37 @@ export class RiderService {
       lat: updated.lastLatitude,
       lng: updated.lastLongitude,
       updatedAt: updated.lastLocationAt?.toISOString(),
+    };
+  }
+
+  async createSosAlert(userId: string, dto: CreateSosAlertDto) {
+    const rider = await this.prisma.riderProfile.findUnique({
+      where: { userId },
+      include: { user: true },
+    });
+
+    if (!rider) {
+      throw new NotFoundException("Rider profile not found");
+    }
+
+    const alert = await this.prisma.riderSosAlert.create({
+      data: {
+        riderId: rider.id,
+        latitude: dto.lat ?? null,
+        longitude: dto.lng ?? null,
+        locationLabel: dto.locationLabel?.trim() || null,
+      },
+    });
+
+    return {
+      id: alert.id,
+      riderId: rider.id,
+      riderName: rider.user.fullName,
+      riderPhone: rider.user.phone,
+      lat: alert.latitude,
+      lng: alert.longitude,
+      locationLabel: alert.locationLabel,
+      createdAt: alert.createdAt.toISOString(),
     };
   }
 

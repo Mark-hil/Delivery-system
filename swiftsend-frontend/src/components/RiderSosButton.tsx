@@ -12,6 +12,7 @@ export const RiderSosButton: React.FC = () => {
   const rider = session?.user as RiderUser | undefined;
   const [open, setOpen] = useState(false);
   const [sending, setSending] = useState(false);
+  const [sentToSupport, setSentToSupport] = useState(false);
 
   const activate = async () => {
     const ok = await confirm({
@@ -38,7 +39,7 @@ export const RiderSosButton: React.FC = () => {
     }
 
     try {
-      await triggerRiderSos({
+      const result = await triggerRiderSos({
         riderId: rider?.id ?? "unknown",
         riderName: rider?.fullName ?? "Rider",
         riderPhone: rider?.phone ?? "Unknown",
@@ -46,7 +47,20 @@ export const RiderSosButton: React.FC = () => {
         lng,
         locationLabel: riderLocation?.label ?? null,
       });
-      toast("SOS alert sent to SwiftSend safety support.");
+      setSentToSupport(result.synced);
+      toast(
+        result.synced
+          ? "SOS alert sent to SwiftSend safety support."
+          : "SOS could not reach support. It was saved on this device only."
+      );
+      setOpen(true);
+    } catch (error) {
+      setSentToSupport(false);
+      toast(
+        error instanceof Error
+          ? `SOS could not be sent to support: ${error.message}`
+          : "SOS could not be sent to support."
+      );
       setOpen(true);
     } finally {
       setSending(false);
@@ -85,7 +99,9 @@ export const RiderSosButton: React.FC = () => {
           <div className="modal-sheet" style={{ maxWidth: 380 }} onClick={(event) => event.stopPropagation()}>
             <div className="modal-header"><h3>Emergency help</h3><button type="button" onClick={() => setOpen(false)}>✕</button></div>
             <p className="muted" style={{ fontSize: 12.5, lineHeight: 1.55 }}>
-              If you are in immediate danger, call emergency services now. SwiftSend has also recorded your SOS alert.
+              {sentToSupport
+                ? "SwiftSend has recorded your SOS alert. If you are in immediate danger, call emergency services now."
+                : "SwiftSend has not confirmed receipt of your alert. If you are in immediate danger, call emergency services now."}
             </p>
             <a className="btn btn-primary" href="tel:112" style={{ marginBottom: 8 }}>Call National Emergency 112</a>
             <a className="btn" href="tel:191" style={{ background: "#EFF6FF", color: "#185ABC", marginBottom: 8 }}>Call Ghana Police 191</a>
