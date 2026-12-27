@@ -32,14 +32,12 @@ async function bootstrap() {
               scriptSrc: [
                 "'self'",
                 "'unsafe-inline'",
-                "https://unpkg.com",
                 "https://maps.googleapis.com",
               ],
               styleSrc: [
                 "'self'",
                 "'unsafe-inline'",
                 "https://fonts.googleapis.com",
-                "https://unpkg.com",
               ],
               fontSrc: ["'self'", "data:", "https://fonts.gstatic.com"],
               imgSrc: [
@@ -51,7 +49,6 @@ async function bootstrap() {
                 "https://*.google.com",
                 "https://*.googleapis.com",
                 "https://*.gstatic.com",
-                "https://unpkg.com",
                 "https://res.cloudinary.com",
               ],
               connectSrc: [
@@ -161,7 +158,16 @@ async function bootstrap() {
       ) {
         return next();
       }
-      return res.sendFile(indexHtmlPath);
+      if (req.path.startsWith("/assets/") || path.extname(req.path)) {
+        return res
+          .status(404)
+          .set("Cache-Control", "no-store")
+          .type("text/plain")
+          .send("Static asset not found");
+      }
+      return res.sendFile(indexHtmlPath, {
+        headers: { "Cache-Control": "no-cache, no-store, must-revalidate" },
+      });
     });
   }
 

@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import "leaflet/dist/leaflet.css";
 import { loadGoogleMaps, onGoogleMapsAuthFailure } from "@/services/googleMaps";
 import {
   Coords,
@@ -252,9 +253,9 @@ export const MapBlock: React.FC<Props> = ({
 
     const initUberStyleLeafletMap = async () => {
       if (cancelled || !mapContainerRef.current) return;
+      const { default: L } = await import("leaflet");
+      if (cancelled || !mapContainerRef.current) return;
       cleanupMaps();
-      const L = (window as unknown as { L?: any }).L;
-      if (!L) return;
 
       // Lock zoom to street/city level (minZoom: 12) and restrict panning strictly to Ghana
       const map = L.map(mapContainerRef.current, {
@@ -676,15 +677,21 @@ export const MapBlock: React.FC<Props> = ({
       }
     };
 
+    const initLeaflet = () => {
+      void initUberStyleLeafletMap().catch((error: unknown) => {
+        if (!cancelled) console.error("Unable to load the Leaflet map:", error);
+      });
+    };
+
     if (forceFallback) {
-      initUberStyleLeafletMap();
+      initLeaflet();
     } else {
       loadGoogleMaps().then((gmaps) => {
         if (cancelled) return;
         if (gmaps) {
           initGoogleMap(gmaps);
         } else {
-          initUberStyleLeafletMap();
+          initLeaflet();
         }
       });
     }

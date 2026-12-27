@@ -20,6 +20,7 @@ export const LoginPage: React.FC = () => {
   const [loading, setLoading] = useState(false);
 
   const submit = async () => {
+    if (loading) return;
     const next: typeof errors = {};
     if (!isEmailOrPhone(identifier)) next.identifier = "Enter a valid email or phone number";
     if (!isRequired(password)) next.password = "Password is required";
@@ -64,7 +65,8 @@ export const LoginPage: React.FC = () => {
           value={identifier}
           onChange={setIdentifier}
           error={errors.identifier}
-          type="email"
+          type="text"
+          autoCapitalize="none"
         />
         <TextField label="Password" placeholder="••••••••" value={password} onChange={setPassword} error={errors.password} isPassword />
         <div style={{ textAlign: "right", margin: "-6px 22px 16px" }}>
@@ -74,7 +76,7 @@ export const LoginPage: React.FC = () => {
         </div>
 
         <div className="btn-block-group" style={{ padding: "0 22px" }}>
-          <Button label="Log in" type="submit" onClick={submit} loading={loading} />
+          <Button label="Log in" type="submit" loading={loading} />
         </div>
       </form>
 

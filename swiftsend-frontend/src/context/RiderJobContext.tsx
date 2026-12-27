@@ -1,5 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { useAuth } from "@/context/AuthContext";
 import * as api from "@/services/mockApi";
+import { hasActiveAuthToken } from "@/services/mockApi";
 import { IncomingRequest } from "@/services/mockApi";
 import { detectUserLocationInGhana, isWithinGhana, reverseGeocodeGhana } from "@/services/geoService";
 
@@ -65,6 +67,9 @@ function loadSavedHub(): RiderLocationState | null {
 }
 
 export const RiderJobProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { booting, session } = useAuth();
+  const isAuthenticatedRider =
+    !booting && session?.role === "rider" && hasActiveAuthToken();
   const [isOnline, setIsOnline] = useState(true);
   const [riderLocation, setRiderLocation] = useState<RiderLocationState | null>(() => loadSavedHub());
   const [incomingRequest, setIncomingRequest] = useState<IncomingRequest | null>(null);
@@ -74,7 +79,17 @@ export const RiderJobProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const activeJobIdRef = useRef<string | undefined>(undefined);
   activeJobIdRef.current = activeJob?.id;
 
+  useEffect(() => {
+    if (isAuthenticatedRider) return;
+    setIsOnline(true);
+    setIncomingRequest(null);
+    setListening(false);
+    setActiveJob(null);
+    setRejectedJobIds(new Set<string>());
+  }, [isAuthenticatedRider]);
+
   const refreshGpsLocation = useCallback(async () => {
+    if (!isAuthenticatedRider) return;
     const loc = await detectUserLocationInGhana();
     if (!loc) return;
     const next: RiderLocationState = {
@@ -85,9 +100,10 @@ export const RiderJobProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     };
     setRiderLocation(next);
     await api.updateRiderLocation(next.lat, next.lng, activeJobIdRef.current);
-  }, []);
+  }, [isAuthenticatedRider]);
 
   const setManualRiderHub = useCallback(async (hub: RiderHub) => {
+    if (!isAuthenticatedRider) return;
     const next: RiderLocationState = {
       lat: hub.lat,
       lng: hub.lng,
@@ -101,24 +117,45 @@ export const RiderJobProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       // Ignore storage error
     }
     await api.updateRiderLocation(hub.lat, hub.lng, activeJobIdRef.current);
-  }, []);
+  }, [isAuthenticatedRider]);
 
-  // Check for existing assigned in-progress job and detect GPS on mount
+  // Rider-only status, job, and location requests must not run for guests or other roles.
   useEffect(() => {
-    api.fetchCurrentRiderJob().then((job) => {
-      if (job) setActiveJob(job);
-    });
+    if (!isAuthenticatedRider) return;
+
+    let active = true;
+    void api
+      .fetchCurrentRiderJob()
+      .then((job) => {
+        if (active && job) setActiveJob(job);
+      })
+      .catch((error: unknown) => {
+        if (active && hasActiveAuthToken()) {
+          console.error("Unable to load the rider's current job:", error);
+        }
+      });
     api.toggleRiderOnlineStatus(isOnline);
     if (riderLocation) {
       api.updateRiderLocation(riderLocation.lat, riderLocation.lng);
     }
-    refreshGpsLocation();
+    void refreshGpsLocation();
+
+    return () => {
+      active = false;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [isAuthenticatedRider]);
 
   // Real-time continuous GPS streaming via watchPosition while online
   useEffect(() => {
-    if (!isOnline || typeof window === "undefined" || !("geolocation" in navigator)) return;
+    if (
+      !isAuthenticatedRider ||
+      !isOnline ||
+      typeof window === "undefined" ||
+      !("geolocation" in navigator)
+    ) {
+      return;
+    }
 
     let lastSentAt = 0;
     const watchId = navigator.geolocation.watchPosition(
@@ -154,31 +191,34 @@ export const RiderJobProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     return () => {
       navigator.geolocation.clearWatch(watchId);
     };
-  }, [isOnline]);
+  }, [isAuthenticatedRider, isOnline]);
 
   const toggleOnline = useCallback(() => {
-    setIsOnline((prev) => {
-      const next = !prev;
-      api.toggleRiderOnlineStatus(next);
-      if (next && riderLocation) {
-        api.updateRiderLocation(riderLocation.lat, riderLocation.lng, activeJobIdRef.current);
-      }
-      return next;
-    });
-  }, [riderLocation]);
+    if (!isAuthenticatedRider) return;
+    const next = !isOnline;
+    setIsOnline(next);
+    void api.toggleRiderOnlineStatus(next);
+    if (next && riderLocation) {
+      void api.updateRiderLocation(riderLocation.lat, riderLocation.lng, activeJobIdRef.current);
+    }
+  }, [isAuthenticatedRider, isOnline, riderLocation]);
 
   const startListening = useCallback(async () => {
-    if (!isOnline || !riderLocation) return;
+    if (!isAuthenticatedRider || !isOnline || !riderLocation) return;
     setListening(true);
     try {
       const req = await api.listenForRequest();
       if (req && !rejectedJobIds.has(req.id)) {
         setIncomingRequest(req);
       }
+    } catch (error) {
+      if (hasActiveAuthToken()) {
+        console.error("Unable to check for rider requests:", error);
+      }
     } finally {
       setListening(false);
     }
-  }, [isOnline, riderLocation, rejectedJobIds]);
+  }, [isAuthenticatedRider, isOnline, riderLocation, rejectedJobIds]);
 
   const acceptIncoming = useCallback(async () => {
     if (!incomingRequest) return;

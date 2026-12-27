@@ -2,7 +2,7 @@ import React from "react";
 
 interface Props {
   label: string;
-  onClick: () => void;
+  onClick?: () => void;
   variant?: "primary" | "secondary" | "danger";
   loading?: boolean;
   disabled?: boolean;

@@ -208,3 +208,5 @@ The callback-origin check is an open-redirect protection, not an error to bypass
 If deploying the frontend and backend as separate Render services, set the frontend build variables `VITE_API_BASE_URL` and `VITE_WS_URL` to the backend's public URLs ending in `/api` and `/dispatch`, respectively. The frontend's Nginx configuration serves static files only; it does not proxy `/api` or WebSocket traffic.
 
 If Render shows **502 Bad Gateway**, inspect the web service's deploy/runtime logs first. This container runs `prisma migrate deploy` before `node dist/main`; transient advisory-lock timeouts are retried, while other failed migrations, an unreachable database, or missing production secrets still prevent the API from starting and commonly cause the 502. Once the service is live, check `https://<your-service>.onrender.com/api/health`; it should return `{"status":"ok","database":"up",...}`.
+
+After a frontend deploy, hard-refresh any tab that was already open so it loads the current hashed asset names. Missing `/assets/*` files return 404 instead of the SPA HTML, and the SPA document is sent with no-cache headers to prevent stale asset references.

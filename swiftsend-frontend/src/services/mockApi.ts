@@ -82,32 +82,46 @@ async function apiCall<T>(
 
   if (
     res.status === 401 &&
-    retryOn401 &&
     path !== "/auth/login" &&
     path !== "/auth/refresh" &&
     typeof window !== "undefined"
   ) {
-    const refreshToken = localStorage.getItem(REFRESH_TOKEN_KEY);
-    if (refreshToken) {
-      try {
-        const refreshRes = await fetch(`${API_BASE_URL}/auth/refresh`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ refreshToken }),
-        });
-        if (refreshRes.ok) {
-          const refreshText = await refreshRes.text();
-          if (refreshText && refreshText.trim().length > 0) {
-            const tokens = JSON.parse(refreshText);
-            saveTokens(tokens);
-            return apiCall<T>(path, options, false);
+    if (retryOn401) {
+      const refreshToken = localStorage.getItem(REFRESH_TOKEN_KEY);
+      if (refreshToken) {
+        try {
+          const refreshRes = await fetch(`${API_BASE_URL}/auth/refresh`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ refreshToken }),
+          });
+          if (refreshRes.ok) {
+            const refreshText = await refreshRes.text();
+            if (refreshText && refreshText.trim().length > 0) {
+              const parsed: unknown = JSON.parse(refreshText);
+              if (
+                typeof parsed === "object" &&
+                parsed !== null &&
+                "accessToken" in parsed &&
+                typeof parsed.accessToken === "string"
+              ) {
+                saveTokens({
+                  accessToken: parsed.accessToken,
+                  refreshToken:
+                    "refreshToken" in parsed && typeof parsed.refreshToken === "string"
+                      ? parsed.refreshToken
+                      : undefined,
+                });
+                return apiCall<T>(path, options, false);
+              }
+            }
           }
+        } catch {
+          // Ignore refresh network or response errors and expire the stale session below.
         }
-      } catch {
-        // Ignore refresh network error
       }
     }
-    // Refresh token is missing or rejected (401): clear stale auth tokens and notify AuthContext
+
     clearAuthTokens();
     authExpiredListeners.forEach((cb) => cb());
   }
