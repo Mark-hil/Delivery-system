@@ -32,7 +32,6 @@ export const RiderProfilePage: React.FC = () => {
   const { toast, confirm } = useUI();
   const rider = session?.user as RiderUser;
   const [policyModal, setPolicyModal] = useState<"rider" | "privacy" | null>(null);
-<<<<<<< HEAD
   const [ratingsOpen, setRatingsOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [prefs, setPrefs] = useState<RiderPrefs>(loadRiderPrefs);
@@ -49,22 +48,19 @@ export const RiderProfilePage: React.FC = () => {
     });
     toast("Rider preference updated.");
   };
-=======
   const [deletingAccount, setDeletingAccount] = useState(false);
->>>>>>> 804c956 (feat: integrate native push notifications and account deletion functionality)
 
   const handleLogout = async () => {
     const ok = await confirm({ title: "Log out", confirmLabel: "Log out", destructive: true });
     if (ok) await signOut();
   };
 
-<<<<<<< HEAD
   const validDocsCount =
     rider?.documents.filter(
       (d) => d.required && d.uri && (!d.expiresAt || daysUntil(d.expiresAt) > 0)
     ).length ?? 0;
   const requiredDocsCount = rider?.documents.filter((d) => d.required).length ?? 0;
-=======
+
   const handleDeleteAccount = async () => {
     const ok = await confirm({
       title: "Delete rider account",
@@ -86,7 +82,6 @@ export const RiderProfilePage: React.FC = () => {
       setDeletingAccount(false);
     }
   };
->>>>>>> 804c956 (feat: integrate native push notifications and account deletion functionality)
 
   return (
     <div className="laptop-two-col" style={{ padding: 0 }}>
@@ -127,13 +122,8 @@ export const RiderProfilePage: React.FC = () => {
             <span className="label">Privacy Policy</span>
             <span className="muted">›</span>
           </button>
-<<<<<<< HEAD
           <button type="button" className="menu-row" style={{ borderBottom: "none" }} onClick={handleLogout}>
             <div className="icon-wrap"><Icon name="logout" size={17} color="var(--danger)" /></div>
-=======
-          <button className="menu-row" onClick={handleLogout}>
-            <div className="icon-wrap">↪</div>
->>>>>>> 804c956 (feat: integrate native push notifications and account deletion functionality)
             <span className="label" style={{ color: "var(--danger)" }}>Logout</span>
           </button>
           <button

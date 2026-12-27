@@ -1,8 +1,4 @@
-<<<<<<< HEAD
-import { Body, Controller, HttpCode, HttpStatus, Patch, Post, UseGuards } from "@nestjs/common";
-=======
-import { Body, Controller, Delete, HttpCode, HttpStatus, Post, UseGuards } from "@nestjs/common";
->>>>>>> 804c956 (feat: integrate native push notifications and account deletion functionality)
+import { Body, Controller, Delete, HttpCode, HttpStatus, Patch, Post, UseGuards } from "@nestjs/common";
 import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from "@nestjs/swagger";
 import { Throttle } from "@nestjs/throttler";
 import { AuthService } from "./auth.service.js";
@@ -15,9 +11,6 @@ import { RiderRegisterDto } from "./dto/rider-register.dto.js";
 import { RequestOtpDto, VerifyOtpDto } from "./dto/otp.dto.js";
 import { RefreshTokenDto, ResetPasswordDto } from "./dto/password-reset.dto.js";
 import { UpdateProfilePhotoDto } from "./dto/update-profile-photo.dto.js";
-import { JwtAuthGuard } from "./guards/jwt-auth.guard.js";
-import { CurrentUser } from "./decorators/current-user.decorator.js";
-import type { CurrentUserPayload } from "./decorators/current-user.decorator.js";
 
 @ApiTags("Authentication")
 @Controller("auth")
@@ -104,7 +97,6 @@ export class AuthController {
     return this.authService.logout(dto.refreshToken);
   }
 
-<<<<<<< HEAD
   @Patch("profile/photo")
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth("access-token")
@@ -115,7 +107,8 @@ export class AuthController {
     @Body() dto: UpdateProfilePhotoDto
   ) {
     return this.authService.updateProfilePhoto(user.userId, dto.profilePhotoUrl);
-=======
+  }
+
   @Delete("account")
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth("access-token")
@@ -129,6 +122,5 @@ export class AuthController {
   @ApiResponse({ status: 400, description: "Active delivery or pending payout blocks deletion" })
   async deleteAccount(@CurrentUser() user: CurrentUserPayload) {
     return this.authService.deleteAccount(user.userId);
->>>>>>> 804c956 (feat: integrate native push notifications and account deletion functionality)
   }
 }

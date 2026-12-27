@@ -90,12 +90,9 @@ export const RiderJobProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   }, [isAuthenticatedRider]);
 
   const refreshGpsLocation = useCallback(async () => {
-<<<<<<< HEAD
     if (!isAuthenticatedRider) return;
-=======
     const granted = await ensureNativeLocationPermission();
     if (!granted) return;
->>>>>>> 804c956 (feat: integrate native push notifications and account deletion functionality)
     const loc = await detectUserLocationInGhana();
     if (!loc) return;
     const next: RiderLocationState = {

@@ -1,18 +1,20 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { AdminUser, CustomerUser, RiderUser } from "@/types";
 import { storage } from "@/services/storage";
-<<<<<<< HEAD
-import { hasExpiredRequiredDocument, scheduleDocumentExpiryReminders } from "@/services/notifications";
-import { hasActiveAuthToken, LoginResult, logout, onAuthExpired, persistProfilePhoto } from "@/services/mockApi";
-=======
 import {
   hasExpiredRequiredDocument,
   registerNativePushNotifications,
   scheduleDocumentExpiryReminders,
   unregisterNativePushNotifications,
 } from "@/services/notifications";
-import { deleteMyAccount, hasActiveAuthToken, LoginResult, logout, onAuthExpired } from "@/services/mockApi";
->>>>>>> 804c956 (feat: integrate native push notifications and account deletion functionality)
+import {
+  deleteMyAccount,
+  hasActiveAuthToken,
+  LoginResult,
+  logout,
+  onAuthExpired,
+  persistProfilePhoto,
+} from "@/services/mockApi";
 
 interface Session {
   role: "customer" | "rider" | "admin";

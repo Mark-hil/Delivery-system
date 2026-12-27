@@ -111,13 +111,8 @@ export const ProfilePage: React.FC = () => {
           </button>
         ))}
 
-<<<<<<< HEAD
         <button type="button" className="menu-row" style={{ borderBottom: "none" }} onClick={handleLogout}>
           <div className="icon-wrap"><Icon name="logout" size={17} color="var(--danger)" /></div>
-=======
-        <button type="button" className="menu-row" onClick={handleLogout}>
-          <div className="icon-wrap">↪</div>
->>>>>>> 804c956 (feat: integrate native push notifications and account deletion functionality)
           <span className="label" style={{ color: "var(--danger)" }}>Logout</span>
         </button>
 

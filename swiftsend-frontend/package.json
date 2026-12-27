@@ -12,8 +12,6 @@
     "lint": "eslint . --ext .ts,.tsx"
   },
   "dependencies": {
-<<<<<<< HEAD
-=======
     "@capacitor/app": "^9.0.3",
     "@capacitor/browser": "^9.0.3",
     "@capacitor/camera": "^9.0.2",
@@ -25,20 +23,16 @@
     "@capacitor/share": "^9.0.3",
     "@capacitor/splash-screen": "^9.0.3",
     "@capacitor/status-bar": "^9.0.3",
->>>>>>> 804c956 (feat: integrate native push notifications and account deletion functionality)
     "leaflet": "^1.9.4",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "react-router-dom": "^6.26.2"
   },
   "devDependencies": {
-<<<<<<< HEAD
-=======
     "@capacitor/android": "^9.2.1",
     "@capacitor/assets": "^4.0.0",
     "@capacitor/cli": "^9.2.1",
     "@capacitor/ios": "^9.2.1",
->>>>>>> 804c956 (feat: integrate native push notifications and account deletion functionality)
     "@types/leaflet": "^1.9.23",
     "@types/node": "^26.6.6",
     "@types/react": "18.3.5",
