@@ -3,6 +3,7 @@ import { DeliveryRequest } from "@/types";
 import * as api from "@/services/mockApi";
 import { PromoValidationResult } from "@/services/mockApi";
 import { useAuth } from "@/context/AuthContext";
+import { getDefaultScheduledIso, validateScheduledAt } from "@/utils/schedule";
 
 export interface DeliveryDraft {
   pickupAddress: string;
@@ -16,6 +17,7 @@ export interface DeliveryDraft {
   weight: string;
   instructions: string;
   deliveryType: "immediate" | "scheduled" | "";
+  scheduledAt?: string;
   vehicleType: "bike" | "car" | "van" | "truck" | "";
   promoCode?: string;
 }
@@ -49,6 +51,7 @@ const defaultDraft: DeliveryDraft = {
   weight: "",
   instructions: "",
   deliveryType: "",
+  scheduledAt: undefined,
   vehicleType: "",
   promoCode: "",
 };
@@ -69,7 +72,15 @@ export const DeliveryProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [loadingMatch, setLoadingMatch] = useState(false);
 
   const setDraft = useCallback((d: Partial<DeliveryDraft>) => {
-    setDraftState((prev) => ({ ...prev, ...d }));
+    setDraftState((prev) => {
+      const next: DeliveryDraft = { ...prev, ...d };
+      if (d.deliveryType === "immediate" && d.scheduledAt === undefined) {
+        next.scheduledAt = undefined;
+      } else if (next.deliveryType === "scheduled" && next.scheduledAt === undefined) {
+        next.scheduledAt = getDefaultScheduledIso();
+      }
+      return next;
+    });
   }, []);
 
   const applyPromoCode = useCallback(
@@ -159,13 +170,20 @@ export const DeliveryProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       ) {
         return undefined;
       }
+      if (deliveryType === "scheduled") {
+        const scheduleErr = validateScheduledAt(draft.scheduledAt);
+        if (scheduleErr) {
+          throw new Error(scheduleErr);
+        }
+      }
       const hasValidPromo = Boolean(appliedPromo?.valid && appliedPromo.discountAmount > 0);
-      const { promoCode: _unusedPromo, ...cleanDraft } = draft;
+      const { promoCode: _unusedPromo, scheduledAt, ...cleanDraft } = draft;
       const finalTotal = hasValidPromo ? appliedPromo!.finalTotal : estimate.totalFee;
 
       const delivery = await api.requestRider({
         ...cleanDraft,
         deliveryType,
+        ...(deliveryType === "scheduled" && scheduledAt ? { scheduledAt } : {}),
         vehicleType,
         distanceKm: estimate.distanceKm,
         etaMinutes: estimate.etaMinutes,

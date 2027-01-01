@@ -10,6 +10,7 @@ import { AdminDeliveryRow, AdminDeliveryStatus } from "@/services/mockApi";
 import { AdminRiderRow } from "@/services/mockApi";
 import { AdminRecordDetail, AdminRecordModal } from "@/components/AdminRecordModal";
 import { formatCedis } from "@/utils/formatters";
+import { formatScheduledWindow } from "@/utils/schedule";
 
 const statusOptions: AdminDeliveryStatus[] = ["Pending", "Arriving", "In transit", "Delivered", "Cancelled"];
 const statusFilters = ["All", ...statusOptions] as const;
@@ -116,11 +117,17 @@ export const AdminDeliveriesPage: React.FC = () => {
   };
 
   const view = (row: AdminDeliveryRow) => {
+    const scheduledPickup =
+      row.deliveryType === "scheduled" && (row.scheduledLabel || row.scheduledAt)
+        ? row.scheduledLabel || formatScheduledWindow(row.scheduledAt)
+        : null;
     setViewing({
       trackingNumber: row.trackingNumber,
       details: [
         { label: "Tracking number", value: row.trackingNumber },
         { label: "Status", value: row.status },
+        { label: "Delivery type", value: row.deliveryType === "scheduled" ? "Scheduled" : "Immediate" },
+        ...(scheduledPickup ? [{ label: "Scheduled pickup", value: scheduledPickup }] : []),
         { label: "Customer", value: row.customerName },
         { label: "Customer phone", value: row.customerPhone },
         { label: "Pickup", value: row.pickupAddress ?? row.route.split(" → ")[0] },
@@ -173,7 +180,21 @@ export const AdminDeliveriesPage: React.FC = () => {
       header: "Customer Phone",
       render: (r) => <span style={{ fontVariantNumeric: "tabular-nums" }}>{r.customerPhone}</span>,
     },
-    { key: "route", header: "Route", render: (r) => r.route },
+    {
+      key: "route",
+      header: "Route",
+      render: (r) => (
+        <div>
+          <div>{r.route}</div>
+          {r.deliveryType === "scheduled" && (r.scheduledLabel || r.scheduledAt) && (
+            <div className="scheduled-inline-note">
+              <Icon name="calendar" size={11} color="var(--green-dark)" />
+              <span>{r.scheduledLabel || formatScheduledWindow(r.scheduledAt)}</span>
+            </div>
+          )}
+        </div>
+      ),
+    },
     { key: "rider", header: "Rider", render: (r) => r.rider },
     {
       key: "status",

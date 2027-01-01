@@ -9,6 +9,7 @@ import * as api from "@/services/mockApi";
 import { EarningsSummary } from "@/services/mockApi";
 import { documentsExpiringSoon } from "@/services/notifications";
 import { daysUntil, formatCedis } from "@/utils/formatters";
+import { formatScheduledWindow } from "@/utils/schedule";
 
 export const RiderDashboardPage: React.FC = () => {
   const navigate = useNavigate();
@@ -135,6 +136,14 @@ export const RiderDashboardPage: React.FC = () => {
             <div style={{ fontSize: 12, color: "var(--ink)", marginBottom: 8 }}>
               {activeJob.pickupAddress.split(",")[0]} → {activeJob.dropoffAddress.split(",")[0]}
             </div>
+            {activeJob.deliveryType === "scheduled" && (activeJob.scheduledLabel || activeJob.scheduledAt) && (
+              <div className="scheduled-inline-note" style={{ marginBottom: 8 }}>
+                <Icon name="calendar" size={12} color="var(--green-dark)" />
+                <span>
+                  Scheduled pickup: {activeJob.scheduledLabel || formatScheduledWindow(activeJob.scheduledAt)}
+                </span>
+              </div>
+            )}
             <button
               className="btn btn-primary"
               style={{ padding: "8px 12px", fontSize: 12 }}

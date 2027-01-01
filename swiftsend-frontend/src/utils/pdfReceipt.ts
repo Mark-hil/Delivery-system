@@ -12,6 +12,7 @@ export interface ReceiptData {
   pickupAddress: string;
   dropoffAddress: string;
   vehicleType?: string;
+  scheduledPickupLabel?: string;
   distanceKm?: number;
   etaMinutes?: number;
   baseFee: number;
@@ -178,6 +179,7 @@ export function buildReceiptPdfBlob(data: ReceiptData): Blob {
 
   const metaParts: string[] = [];
   if (data.vehicleType) metaParts.push(`Vehicle: ${data.vehicleType.toUpperCase()}`);
+  if (data.scheduledPickupLabel) metaParts.push(`Scheduled Pickup: ${data.scheduledPickupLabel}`);
   if (data.distanceKm != null) metaParts.push(`Distance: ${data.distanceKm} km`);
   if (data.etaMinutes != null) metaParts.push(`Est. Duration: ${data.etaMinutes} min`);
   if (metaParts.length > 0) {

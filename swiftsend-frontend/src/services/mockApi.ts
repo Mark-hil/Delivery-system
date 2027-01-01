@@ -1,6 +1,11 @@
 import { mockDelay } from "@/utils/mockDelay";
 import { getPolicyAcceptances } from "@/services/policy";
 import {
+  appendScheduledNoteToInstructions,
+  extractScheduledLabelFromInstructions,
+  formatScheduledWindow,
+} from "@/utils/schedule";
+import {
   AdminUser,
   CustomerUser,
   DeliveryRequest,
@@ -799,6 +804,64 @@ export async function cancelDelivery(deliveryId: string): Promise<void> {
   }
 }
 
+const SCHEDULED_META_KEY = "swiftsend_scheduled_pickups_v1";
+
+function loadScheduledMetaMap(): Record<string, string> {
+  try {
+    const raw = localStorage.getItem(SCHEDULED_META_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveScheduledMeta(ids: Array<string | undefined>, scheduledAt?: string): void {
+  if (!scheduledAt) return;
+  try {
+    const map = loadScheduledMetaMap();
+    ids.forEach((id) => {
+      if (id) map[id] = scheduledAt;
+    });
+    localStorage.setItem(SCHEDULED_META_KEY, JSON.stringify(map));
+  } catch {
+    // Ignore storage limits
+  }
+}
+
+function resolveScheduleFields(raw: {
+  id?: string;
+  trackingNumber?: string;
+  deliveryType?: "immediate" | "scheduled";
+  delivery_type?: "immediate" | "scheduled";
+  scheduledAt?: string;
+  scheduled_at?: string;
+  instructions?: string;
+}): {
+  deliveryType: "immediate" | "scheduled";
+  scheduledAt?: string;
+  scheduledLabel?: string;
+} {
+  const map = loadScheduledMetaMap();
+  const cachedIso =
+    (raw.id ? map[raw.id] : undefined) ||
+    (raw.trackingNumber ? map[raw.trackingNumber] : undefined);
+  const scheduledAt = raw.scheduledAt || raw.scheduled_at || cachedIso;
+  const extractedLabel = extractScheduledLabelFromInstructions(raw.instructions) ?? undefined;
+  const deliveryType: "immediate" | "scheduled" =
+    raw.deliveryType === "scheduled" ||
+    raw.delivery_type === "scheduled" ||
+    Boolean(scheduledAt || extractedLabel)
+      ? "scheduled"
+      : "immediate";
+  const scheduledLabel = scheduledAt
+    ? formatScheduledWindow(scheduledAt)
+    : extractedLabel;
+
+  return { deliveryType, scheduledAt, scheduledLabel };
+}
+
 export async function requestRider(
   draft: Omit<DeliveryRequest, "id" | "status" | "createdAt"> & {
     pickupLat?: number;
@@ -809,13 +872,24 @@ export async function requestRider(
     promoCode?: string;
     discountAmount?: number;
     originalTotalFee?: number;
+    scheduledAt?: string;
   }
 ): Promise<DeliveryRequest> {
   const hasPromo = Boolean(draft.promoCode && draft.promoCode.trim().length > 0 && (draft.discountAmount ?? 0) > 0);
-  const { promoCode, discountAmount, originalTotalFee, ...coreDraft } = draft;
-  const payload = hasPromo
-    ? { ...coreDraft, promoCode: promoCode!.trim().toUpperCase(), discountAmount, originalTotalFee }
-    : coreDraft;
+  const isScheduled = draft.deliveryType === "scheduled" && Boolean(draft.scheduledAt);
+  const { promoCode, discountAmount, originalTotalFee, scheduledAt, ...restDraft } = draft;
+  const coreDraft = isScheduled
+    ? {
+        ...restDraft,
+        instructions: appendScheduledNoteToInstructions(restDraft.instructions ?? "", scheduledAt),
+      }
+    : restDraft;
+
+  const payload = {
+    ...coreDraft,
+    ...(hasPromo ? { promoCode: promoCode!.trim().toUpperCase(), discountAmount, originalTotalFee } : {}),
+    ...(isScheduled ? { scheduledAt } : {}),
+  };
 
   let res: { ok: true; data: DeliveryRequest } | { ok: false };
   try {
@@ -825,8 +899,8 @@ export async function requestRider(
     });
   } catch (err) {
     const msg = err instanceof Error ? err.message : "";
-    // If backend DTO rejects extra promo fields (forbidNonWhitelisted), retry with core payload
-    if (hasPromo && /should not exist|bad request|400/i.test(msg)) {
+    // If backend DTO rejects extra promo or scheduledAt fields (forbidNonWhitelisted), retry with core payload
+    if ((hasPromo || isScheduled) && /should not exist|bad request|400/i.test(msg)) {
       res = await apiCall<DeliveryRequest>("/deliveries/request", {
         method: "POST",
         body: JSON.stringify(coreDraft),
@@ -837,8 +911,13 @@ export async function requestRider(
   }
 
   if (res.ok) {
+    if (isScheduled && scheduledAt) {
+      saveScheduledMeta([res.data.id, res.data.trackingNumber], scheduledAt);
+    }
     return {
       ...res.data,
+      deliveryType: isScheduled ? "scheduled" : res.data.deliveryType,
+      scheduledAt: res.data.scheduledAt ?? (isScheduled ? scheduledAt : undefined),
       promoCode: res.data.promoCode ?? (hasPromo ? promoCode : undefined),
       discountAmount: res.data.discountAmount ?? (hasPromo ? discountAmount : undefined),
       originalTotalFee: res.data.originalTotalFee ?? (hasPromo ? originalTotalFee : undefined),
@@ -851,8 +930,12 @@ export async function requestRider(
 
   await mockDelay(400);
   const trackingNumber = `SS-${20200 + Math.floor(Math.random() * 799)}`;
+  if (isScheduled && scheduledAt) {
+    saveScheduledMeta([trackingNumber], scheduledAt);
+  }
   const delivery: DeliveryRequest = {
     ...coreDraft,
+    ...(isScheduled ? { scheduledAt } : {}),
     ...(hasPromo ? { promoCode, discountAmount, originalTotalFee } : {}),
     id: trackingNumber,
     trackingNumber,
@@ -865,7 +948,12 @@ export async function requestRider(
 export async function fetchDeliveryById(id: string): Promise<DeliveryRequest | null> {
   const res = await apiCall<DeliveryRequest>(`/deliveries/${encodeURIComponent(id)}`);
   if (res.ok) {
-    return res.data;
+    const sched = resolveScheduleFields(res.data as unknown as Record<string, any>);
+    return {
+      ...res.data,
+      deliveryType: sched.deliveryType,
+      scheduledAt: sched.scheduledAt ?? res.data.scheduledAt,
+    };
   }
   return null;
 }
@@ -929,6 +1017,9 @@ export interface OrderSummary {
   distanceKm?: number;
   etaMinutes?: number;
   vehicleType?: string;
+  deliveryType?: "immediate" | "scheduled";
+  scheduledAt?: string;
+  scheduledLabel?: string;
   promoCode?: string;
   discountAmount?: number;
   paymentMethod?: string;
@@ -954,11 +1045,17 @@ export type DeliveryStatusLabel =
 export async function fetchCustomerOrders(): Promise<OrderSummary[]> {
   const res = await apiCall<OrderSummary[]>("/customer/orders");
   if (res.ok && Array.isArray(res.data)) {
-    return res.data.map((o) => ({
-      ...o,
-      trackingNumber: o.trackingNumber || o.id,
-      createdAt: o.createdAt || o.when,
-    }));
+    return res.data.map((o) => {
+      const sched = resolveScheduleFields(o as unknown as Record<string, any>);
+      return {
+        ...o,
+        trackingNumber: o.trackingNumber || o.id,
+        createdAt: o.createdAt || o.when,
+        deliveryType: sched.deliveryType,
+        scheduledAt: sched.scheduledAt ?? o.scheduledAt,
+        scheduledLabel: sched.scheduledLabel,
+      };
+    });
   }
 
   await mockDelay(350);
@@ -1401,6 +1498,10 @@ export interface IncomingRequest {
   totalFee?: number;
   customerName: string;
   customerPhone?: string;
+  instructions?: string;
+  deliveryType?: "immediate" | "scheduled";
+  scheduledAt?: string;
+  scheduledLabel?: string;
 }
 
 export interface NearbyRiderMarker {
@@ -1451,10 +1552,20 @@ export async function updateRiderLocation(
   }
 }
 
+function normalizeIncomingRequest(job: IncomingRequest): IncomingRequest {
+  const sched = resolveScheduleFields(job as unknown as Record<string, any>);
+  return {
+    ...job,
+    deliveryType: sched.deliveryType,
+    scheduledAt: sched.scheduledAt ?? job.scheduledAt,
+    scheduledLabel: sched.scheduledLabel,
+  };
+}
+
 export async function fetchAvailableJobs(): Promise<IncomingRequest[]> {
   const res = await apiCall<IncomingRequest[]>("/rider/available-jobs");
   if (res.ok && Array.isArray(res.data)) {
-    return res.data;
+    return res.data.map(normalizeIncomingRequest);
   }
   return [];
 }
@@ -1462,7 +1573,7 @@ export async function fetchAvailableJobs(): Promise<IncomingRequest[]> {
 export async function fetchCurrentRiderJob(): Promise<IncomingRequest | null> {
   const res = await apiCall<IncomingRequest | null>("/rider/current-job");
   if (res.ok) {
-    return res.data;
+    return res.data ? normalizeIncomingRequest(res.data) : null;
   }
   return null;
 }
@@ -2363,6 +2474,9 @@ export interface AdminDeliveryRow {
   amount: number;
   platformFee?: number;
   riderPayout?: number;
+  deliveryType?: "immediate" | "scheduled";
+  scheduledAt?: string;
+  scheduledLabel?: string;
   createdAt?: string;
 }
 
@@ -2441,26 +2555,37 @@ export async function fetchAdminDeliveries(): Promise<AdminDeliveryRow[]> {
       totalFee: number;
       platformFee?: number;
       riderPayout?: number;
+      deliveryType?: "immediate" | "scheduled";
+      scheduledAt?: string;
+      scheduled_at?: string;
+      instructions?: string;
       createdAt?: string;
     }>
   >("/admin/deliveries");
   if (res.ok) {
-    adminDeliveriesDb = res.data.map((d) => ({
-      id: d.id,
-      trackingNumber: d.trackingNumber || d.tracking_number || d.id,
-      customerName: d.customerName || d.customer?.fullName || d.customer?.name || "—",
-      customerPhone: d.customerPhone || d.customer?.phone || "—",
-      route: `${(d.pickupAddress || "").split(",")[0]} → ${(d.dropoffAddress || "").split(",")[0]}`,
-      pickupAddress: d.pickupAddress,
-      dropoffAddress: d.dropoffAddress,
-      rider: d.riderName || d.rider?.fullName || d.rider?.name || "—",
-      riderId: d.rider?.id ?? null,
-      status: mapBackendDeliveryStatus(d.status),
-      amount: d.totalFee,
-      platformFee: d.platformFee,
-      riderPayout: d.riderPayout,
-      createdAt: d.createdAt,
-    }));
+    adminDeliveriesDb = res.data.map((d) => {
+      const trackingNumber = d.trackingNumber || d.tracking_number || d.id;
+      const sched = resolveScheduleFields({ ...d, trackingNumber });
+      return {
+        id: d.id,
+        trackingNumber,
+        customerName: d.customerName || d.customer?.fullName || d.customer?.name || "—",
+        customerPhone: d.customerPhone || d.customer?.phone || "—",
+        route: `${(d.pickupAddress || "").split(",")[0]} → ${(d.dropoffAddress || "").split(",")[0]}`,
+        pickupAddress: d.pickupAddress,
+        dropoffAddress: d.dropoffAddress,
+        rider: d.riderName || d.rider?.fullName || d.rider?.name || "—",
+        riderId: d.rider?.id ?? null,
+        status: mapBackendDeliveryStatus(d.status),
+        amount: d.totalFee,
+        platformFee: d.platformFee,
+        riderPayout: d.riderPayout,
+        deliveryType: sched.deliveryType,
+        scheduledAt: sched.scheduledAt,
+        scheduledLabel: sched.scheduledLabel,
+        createdAt: d.createdAt,
+      };
+    });
     return [...adminDeliveriesDb];
   }
 
@@ -2976,13 +3101,17 @@ export async function fetchAdminNotifications(): Promise<AdminNotificationItem[]
   for (const d of deliveries) {
     const when = d.createdAt || new Date().toISOString();
     if (d.status === "Pending") {
+      const scheduleSuffix =
+        d.deliveryType === "scheduled" && (d.scheduledLabel || d.scheduledAt)
+          ? ` · Pickup: ${d.scheduledLabel || formatScheduledWindow(d.scheduledAt)}`
+          : "";
       push({
         id: `del-pending-${d.id}`,
         source: "customer",
         category: "delivery",
         severity: "warning",
-        title: `New Customer Delivery Request (${d.trackingNumber})`,
-        message: `${d.customerName} (${d.customerPhone}) · ${d.route} · GH₵ ${d.amount.toFixed(2)}`,
+        title: `${d.deliveryType === "scheduled" ? "Scheduled" : "New"} Customer Delivery Request (${d.trackingNumber})`,
+        message: `${d.customerName} (${d.customerPhone}) · ${d.route} · GH₵ ${d.amount.toFixed(2)}${scheduleSuffix}`,
         createdAt: when,
         linkTo: `/admin/deliveries?tracking=${encodeURIComponent(d.trackingNumber)}`,
       });

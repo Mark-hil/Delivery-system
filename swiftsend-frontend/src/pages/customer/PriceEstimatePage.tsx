@@ -10,6 +10,7 @@ import { useUI } from "@/context/UIContext";
 import * as api from "@/services/mockApi";
 import { isNativeMobile, openCheckoutBrowser } from "@/services/nativeBridge";
 import { formatCedis } from "@/utils/formatters";
+import { formatScheduledWindow, validateScheduledAt } from "@/utils/schedule";
 
 export const PriceEstimatePage: React.FC = () => {
   const navigate = useNavigate();
@@ -73,6 +74,14 @@ export const PriceEstimatePage: React.FC = () => {
 
   const handleRequest = async () => {
     if (!estimate) return;
+    if (draft.deliveryType === "scheduled") {
+      const scheduleErr = validateScheduledAt(draft.scheduledAt);
+      if (scheduleErr) {
+        toast(scheduleErr);
+        navigate("/customer/request");
+        return;
+      }
+    }
     setSubmitting(true);
     try {
       const delivery = await confirmRequest(paymentMethod);
@@ -164,6 +173,29 @@ export const PriceEstimatePage: React.FC = () => {
                     </div>
                   </Card>
                 </div>
+
+                {draft.deliveryType === "scheduled" && draft.scheduledAt && (
+                  <div className="estimate-schedule-banner">
+                    <div className="estimate-schedule-left">
+                      <div className="estimate-schedule-icon">
+                        <Icon name="calendar" size={16} color="var(--green-dark)" />
+                      </div>
+                      <div>
+                        <div className="estimate-schedule-kicker">Scheduled pickup</div>
+                        <div className="estimate-schedule-val">
+                          {formatScheduledWindow(draft.scheduledAt)}
+                        </div>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      className="estimate-schedule-edit"
+                      onClick={() => navigate("/customer/request")}
+                    >
+                      Edit time
+                    </button>
+                  </div>
+                )}
 
                 {/* Promo Code Integration */}
                 <div style={{ margin: "12px 22px 4px" }}>
@@ -389,7 +421,11 @@ export const PriceEstimatePage: React.FC = () => {
 
                 <div className="btn-block-group" style={{ marginTop: 8 }}>
                   <Button
-                    label={`Pay ${formatCedis(finalTotal)} & Request rider`}
+                    label={
+                      draft.deliveryType === "scheduled"
+                        ? `Pay ${formatCedis(finalTotal)} & Schedule delivery`
+                        : `Pay ${formatCedis(finalTotal)} & Request rider`
+                    }
                     loading={submitting}
                     onClick={handleRequest}
                   />

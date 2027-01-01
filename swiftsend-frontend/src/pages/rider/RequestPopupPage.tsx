@@ -2,9 +2,11 @@ import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { MapBlock } from "@/components/MapBlock";
 import { Button } from "@/components/Button";
+import { Icon } from "@/components/Icon";
 import { useRiderJob } from "@/context/RiderJobContext";
 import { useUI } from "@/context/UIContext";
 import { formatCedis } from "@/utils/formatters";
+import { formatScheduledWindow } from "@/utils/schedule";
 
 export const RequestPopupPage: React.FC = () => {
   const navigate = useNavigate();
@@ -17,6 +19,11 @@ export const RequestPopupPage: React.FC = () => {
   }, [incomingRequest, navigate]);
 
   if (!incomingRequest) return null;
+
+  const isScheduled = incomingRequest.deliveryType === "scheduled";
+  const scheduledText =
+    incomingRequest.scheduledLabel ||
+    (incomingRequest.scheduledAt ? formatScheduledWindow(incomingRequest.scheduledAt) : null);
 
   return (
     <div className="page">
@@ -72,9 +79,21 @@ export const RequestPopupPage: React.FC = () => {
               justifyContent: "space-between",
               alignItems: "center",
               marginBottom: 14,
+              gap: 8,
+              flexWrap: "wrap",
             }}
           >
-            <span style={{ fontWeight: 700, fontSize: 16 }}>New delivery request</span>
+            <div>
+              <span style={{ fontWeight: 700, fontSize: 16 }}>
+                {isScheduled ? "Scheduled delivery request" : "New delivery request"}
+              </span>
+              {isScheduled && scheduledText && (
+                <div className="scheduled-pill" style={{ marginTop: 6 }}>
+                  <Icon name="calendar" size={12} color="var(--green-dark)" />
+                  <span>Pickup: {scheduledText}</span>
+                </div>
+              )}
+            </div>
             <span
               style={{
                 fontFamily: "var(--font-display)",
@@ -85,6 +104,7 @@ export const RequestPopupPage: React.FC = () => {
               {formatCedis(incomingRequest.payout)}
             </span>
           </div>
+          {isScheduled && scheduledText && <Row label="Scheduled pickup" value={scheduledText} />}
           <Row label="Pickup" value={incomingRequest.pickupAddress} />
           {incomingRequest.pickupDistanceKm != null && (
             <Row label="Pickup distance" value={`${incomingRequest.pickupDistanceKm} km from you`} />

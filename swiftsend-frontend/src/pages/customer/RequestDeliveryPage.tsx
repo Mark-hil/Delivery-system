@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { TopBar } from "@/components/TopBar";
 import { TextField } from "@/components/TextField";
@@ -8,6 +8,15 @@ import { Icon, IconName } from "@/components/Icon";
 import { useDelivery } from "@/context/DeliveryContext";
 import { useUI } from "@/context/UIContext";
 import { detectUserLocationInGhana } from "@/services/geoService";
+import {
+  combineLocalInputsToIso,
+  formatScheduledWindow,
+  getDefaultScheduledIso,
+  getScheduleBounds,
+  getSchedulePresets,
+  splitIsoToLocalInputs,
+  validateScheduledAt,
+} from "@/utils/schedule";
 
 const vehicles: { key: "bike" | "car" | "van" | "truck"; label: string; icon: IconName }[] = [
   { key: "bike", label: "Bike", icon: "bike" },
@@ -21,6 +30,46 @@ export const RequestDeliveryPage: React.FC = () => {
   const { draft, setDraft } = useDelivery();
   const { toast } = useUI();
   const [detectingGps, setDetectingGps] = useState(false);
+  const [scheduleTouched, setScheduleTouched] = useState(false);
+
+  const initialInputs = splitIsoToLocalInputs(draft.scheduledAt);
+  const [dateInput, setDateInput] = useState(initialInputs.date);
+  const [timeInput, setTimeInput] = useState(initialInputs.time);
+
+  useEffect(() => {
+    if (draft.deliveryType === "scheduled") {
+      if (draft.scheduledAt === undefined) {
+        const defaultIso = getDefaultScheduledIso();
+        setDraft({ scheduledAt: defaultIso });
+        const parts = splitIsoToLocalInputs(defaultIso);
+        setDateInput(parts.date);
+        setTimeInput(parts.time);
+      } else if (draft.scheduledAt) {
+        const parts = splitIsoToLocalInputs(draft.scheduledAt);
+        if (parts.date) setDateInput(parts.date);
+        if (parts.time) setTimeInput(parts.time);
+      }
+    } else {
+      setDateInput("");
+      setTimeInput("");
+      setScheduleTouched(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draft.deliveryType, draft.scheduledAt]);
+
+  const scheduleBounds = useMemo(() => getScheduleBounds(), []);
+  const schedulePresets = useMemo(() => getSchedulePresets(), [draft.deliveryType]);
+  const liveScheduleError =
+    draft.deliveryType === "scheduled" ? validateScheduledAt(draft.scheduledAt) : null;
+  const visibleScheduleError = scheduleTouched ? liveScheduleError : null;
+
+  const updateScheduledInputs = (nextDate: string, nextTime: string) => {
+    setScheduleTouched(true);
+    setDateInput(nextDate);
+    setTimeInput(nextTime);
+    const iso = combineLocalInputsToIso(nextDate, nextTime);
+    setDraft({ scheduledAt: iso ?? "" });
+  };
 
   const pickupCoords =
     draft.pickupLat != null && draft.pickupLng != null
@@ -62,6 +111,15 @@ export const RequestDeliveryPage: React.FC = () => {
     if (missingFields.length) {
       toast(`Please complete or select: ${missingFields.join(", ")}.`);
       return;
+    }
+
+    if (draft.deliveryType === "scheduled") {
+      const scheduleErr = validateScheduledAt(draft.scheduledAt);
+      if (scheduleErr) {
+        setScheduleTouched(true);
+        toast(scheduleErr);
+        return;
+      }
     }
 
     navigate("/customer/estimate");
@@ -183,11 +241,89 @@ export const RequestDeliveryPage: React.FC = () => {
                   type="button"
                   className={`chip ${draft.deliveryType === t ? "selected" : ""}`}
                   onClick={() => setDraft({ deliveryType: t })}
+                  style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 6 }}
                 >
+                  <Icon name={t === "immediate" ? "bolt" : "calendar"} size={14} />
                   {t === "immediate" ? "Immediate" : "Scheduled"}
                 </button>
               ))}
             </div>
+
+            {draft.deliveryType === "scheduled" && (
+              <div className={`schedule-picker-card ${visibleScheduleError ? "has-error" : ""}`}>
+                <div className="schedule-picker-head">
+                  <div className="schedule-picker-title">
+                    <Icon name="calendar" size={16} color="var(--green-dark)" />
+                    <span>Pickup date &amp; time</span>
+                  </div>
+                  <span className="schedule-picker-badge">
+                    {!liveScheduleError && draft.scheduledAt
+                      ? formatScheduledWindow(draft.scheduledAt)
+                      : "Set pickup window"}
+                  </span>
+                </div>
+
+                <div className="schedule-presets-row">
+                  {schedulePresets.map((preset) => {
+                    const isActive =
+                      Boolean(draft.scheduledAt) &&
+                      Math.abs(new Date(draft.scheduledAt!).getTime() - new Date(preset.iso).getTime()) < 60000;
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        className={`schedule-preset-chip ${isActive ? "selected" : ""}`}
+                        onClick={() => {
+                          setScheduleTouched(true);
+                          setDraft({ scheduledAt: preset.iso });
+                          const parts = splitIsoToLocalInputs(preset.iso);
+                          setDateInput(parts.date);
+                          setTimeInput(parts.time);
+                        }}
+                      >
+                        {preset.label}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="schedule-inputs-grid">
+                  <label className="schedule-input-group" htmlFor="scheduled-pickup-date">
+                    <span>Pickup date</span>
+                    <input
+                      id="scheduled-pickup-date"
+                      name="scheduledPickupDate"
+                      type="date"
+                      min={scheduleBounds.minDate}
+                      max={scheduleBounds.maxDate}
+                      value={dateInput}
+                      onChange={(e) => updateScheduledInputs(e.target.value, timeInput)}
+                    />
+                  </label>
+                  <label className="schedule-input-group" htmlFor="scheduled-pickup-time">
+                    <span>Pickup time</span>
+                    <input
+                      id="scheduled-pickup-time"
+                      name="scheduledPickupTime"
+                      type="time"
+                      value={timeInput}
+                      onChange={(e) => updateScheduledInputs(dateInput, e.target.value)}
+                    />
+                  </label>
+                </div>
+
+                {visibleScheduleError ? (
+                  <div className="schedule-picker-error">
+                    <Icon name="alert" size={13} color="var(--danger)" />
+                    <span>{visibleScheduleError}</span>
+                  </div>
+                ) : (
+                  <div className="schedule-picker-hint">
+                    Schedule at least 15 mins in advance (up to 30 days ahead).
+                  </div>
+                )}
+              </div>
+            )}
 
             <p style={{ margin: "6px 22px 8px", fontWeight: 600, fontSize: 12, color: "var(--ink-soft)" }}>
               Vehicle type (select one)

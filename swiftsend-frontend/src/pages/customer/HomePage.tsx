@@ -9,6 +9,7 @@ import * as api from "@/services/mockApi";
 import { OrderSummary, PlatformSettings } from "@/services/mockApi";
 import { CustomerUser } from "@/types";
 import { formatCedis, formatDateTime, initialsOf } from "@/utils/formatters";
+import { formatScheduledWindow } from "@/utils/schedule";
 
 const statusTone: Record<string, BadgeTone> = {
   "In transit": "blue",
@@ -212,6 +213,12 @@ export const HomePage: React.FC = () => {
                     {r.trackingNumber ? `#${r.trackingNumber} · ` : ""}
                     {formatCedis(amount)} · {formatDateTime(r.when)}
                   </div>
+                  {r.deliveryType === "scheduled" && (r.scheduledLabel || r.scheduledAt) && (
+                    <div className="scheduled-inline-note">
+                      <Icon name="calendar" size={12} color="var(--green-dark)" />
+                      <span>Scheduled pickup: {r.scheduledLabel || formatScheduledWindow(r.scheduledAt)}</span>
+                    </div>
+                  )}
                 </div>
                 <StatusBadge label={r.status} tone={statusTone[r.status] ?? "gray"} />
               </button>

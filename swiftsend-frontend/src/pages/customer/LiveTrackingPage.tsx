@@ -7,6 +7,7 @@ import { useDelivery } from "@/context/DeliveryContext";
 import { useUI } from "@/context/UIContext";
 import { fetchOsrmRoute } from "@/services/geoService";
 import * as api from "@/services/mockApi";
+import { formatScheduledWindow } from "@/utils/schedule";
 
 export const LiveTrackingPage: React.FC = () => {
   const navigate = useNavigate();
@@ -120,6 +121,9 @@ export const LiveTrackingPage: React.FC = () => {
     .filter(Boolean)
     .join(" · ");
 
+  const isScheduled = (current?.deliveryType || draft.deliveryType) === "scheduled";
+  const scheduledAt = current?.scheduledAt || draft.scheduledAt;
+
   return (
     <div className="page" style={{ position: "relative" }}>
       <div className="trip-split">
@@ -197,6 +201,24 @@ export const LiveTrackingPage: React.FC = () => {
                 <span className="muted">Delivery OTP (share on drop-off)</span>
                 <strong style={{ fontFamily: "var(--font-display)", fontSize: 13.5, color: "var(--green-dark)", display: "inline-flex", alignItems: "center", gap: 5 }}>
                   <Icon name="lock" size={14} color="var(--green-dark)" /> {current.deliveryOtp}
+                </strong>
+              </div>
+            )}
+            {isScheduled && scheduledAt && (
+              <div
+                style={{
+                  marginTop: 6,
+                  paddingTop: 6,
+                  borderTop: current?.deliveryOtp ? "none" : "1px dashed var(--line)",
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  fontSize: 11.5,
+                }}
+              >
+                <span className="muted">Scheduled pickup</span>
+                <strong style={{ color: "var(--green-dark)", display: "inline-flex", alignItems: "center", gap: 5 }}>
+                  <Icon name="calendar" size={13} color="var(--green-dark)" /> {formatScheduledWindow(scheduledAt)}
                 </strong>
               </div>
             )}

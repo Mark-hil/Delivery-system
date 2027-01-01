@@ -2,10 +2,12 @@ import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { MapBlock } from "@/components/MapBlock";
 import { InAppNavigationModal } from "@/components/InAppNavigationModal";
+import { Icon } from "@/components/Icon";
 import { SectionTitle } from "@/components/Primitives";
 import { Button } from "@/components/Button";
 import { useRiderJob } from "@/context/RiderJobContext";
 import { useUI } from "@/context/UIContext";
+import { formatScheduledWindow } from "@/utils/schedule";
 
 export const PickupPage: React.FC = () => {
   const navigate = useNavigate();
@@ -36,6 +38,11 @@ export const PickupPage: React.FC = () => {
   const pickupAddr = activeJob?.pickupAddress ?? "";
   const dropoffAddr = activeJob?.dropoffAddress ?? "";
   const liveCoords = riderLocation ? { lat: riderLocation.lat, lng: riderLocation.lng } : undefined;
+  const scheduledText =
+    activeJob?.deliveryType === "scheduled"
+      ? activeJob.scheduledLabel ||
+        (activeJob.scheduledAt ? formatScheduledWindow(activeJob.scheduledAt) : null)
+      : null;
 
   return (
     <div className="page">
@@ -62,6 +69,12 @@ export const PickupPage: React.FC = () => {
               <div className="sub">
                 {pickupAddr} · {activeJob?.packageType ?? "Package"} pickup
               </div>
+              {scheduledText && (
+                <div className="scheduled-inline-note">
+                  <Icon name="calendar" size={12} color="var(--green-dark)" />
+                  <span>Scheduled pickup: {scheduledText}</span>
+                </div>
+              )}
             </div>
           </div>
 

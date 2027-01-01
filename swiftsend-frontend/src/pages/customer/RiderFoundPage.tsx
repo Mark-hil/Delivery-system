@@ -7,6 +7,7 @@ import { Icon } from "@/components/Icon";
 import { useDelivery } from "@/context/DeliveryContext";
 import { fetchOsrmRoute } from "@/services/geoService";
 import * as api from "@/services/mockApi";
+import { formatScheduledWindow } from "@/utils/schedule";
 
 export const RiderFoundPage: React.FC = () => {
   const navigate = useNavigate();
@@ -72,6 +73,9 @@ export const RiderFoundPage: React.FC = () => {
     .filter(Boolean)
     .join(" · ");
 
+  const isScheduled = (current?.deliveryType || draft.deliveryType) === "scheduled";
+  const scheduledAt = current?.scheduledAt || draft.scheduledAt;
+
   return (
     <div className="page">
       <div className="trip-split">
@@ -126,6 +130,12 @@ export const RiderFoundPage: React.FC = () => {
                 {pickupDistKm != null ? `${pickupDistKm} km away · ` : ""}
                 Heading to {(current?.pickupAddress || draft.pickupAddress).split(",")[0]}
               </div>
+              {isScheduled && scheduledAt && (
+                <div className="scheduled-pill" style={{ marginTop: 8 }}>
+                  <Icon name="calendar" size={12} color="var(--green-dark)" />
+                  <span>Scheduled pickup: {formatScheduledWindow(scheduledAt)}</span>
+                </div>
+              )}
             </Card>
           </div>
 

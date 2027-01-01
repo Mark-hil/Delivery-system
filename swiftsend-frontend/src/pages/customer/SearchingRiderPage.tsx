@@ -1,16 +1,21 @@
 import React, { useEffect } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { Button } from "@/components/Button";
+import { Icon } from "@/components/Icon";
 import { MapBlock } from "@/components/MapBlock";
 import { useDelivery } from "@/context/DeliveryContext";
 import { useUI } from "@/context/UIContext";
 import * as api from "@/services/mockApi";
+import { formatScheduledWindow } from "@/utils/schedule";
 
 export const SearchingRiderPage: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const { toast } = useUI();
   const { draft, current, waitForMatch, loadingMatch, cancelCurrentDelivery } = useDelivery();
+  const isScheduled = (current?.deliveryType || draft.deliveryType) === "scheduled";
+  const scheduledAt = current?.scheduledAt || draft.scheduledAt;
+  const scheduledText = scheduledAt ? formatScheduledWindow(scheduledAt) : null;
 
   useEffect(() => {
     let cancelled = false;
@@ -75,7 +80,11 @@ export const SearchingRiderPage: React.FC = () => {
                 ? { lat: draft.dropoffLat, lng: draft.dropoffLng }
                 : undefined
             }
-            badge="Searching nearby riders…"
+            badge={
+              isScheduled && scheduledText
+                ? `Scheduled · ${scheduledText}`
+                : "Searching nearby riders…"
+            }
             showNearbyRiders
           />
         </div>
@@ -86,20 +95,39 @@ export const SearchingRiderPage: React.FC = () => {
               <div className="pulse-ring delay" />
               <div className="pulse-core" />
             </div>
-            <h3 style={{ fontSize: 17, marginBottom: 6, textAlign: "center" }}>Searching nearby riders…</h3>
+            {isScheduled && scheduledText && (
+              <div className="scheduled-pill" style={{ marginBottom: 10 }}>
+                <Icon name="calendar" size={13} color="var(--green-dark)" />
+                <span>Pickup: {scheduledText}</span>
+              </div>
+            )}
+            <h3 style={{ fontSize: 17, marginBottom: 6, textAlign: "center" }}>
+              {isScheduled ? "Scheduling rider dispatch…" : "Searching nearby riders…"}
+            </h3>
             <p className="muted text-center" style={{ fontSize: 13 }}>
-              Broadcasting your request to riders near {draft.pickupAddress.split(",")[0]}
+              {isScheduled && scheduledText
+                ? `Confirming a rider near ${draft.pickupAddress.split(",")[0]} for ${scheduledText}`
+                : `Broadcasting your request to riders near ${draft.pickupAddress.split(",")[0]}`}
             </p>
           </div>
-          <Button
-            label="Cancel request"
-            variant="danger"
-            loading={loadingMatch}
-            onClick={async () => {
-              await cancelCurrentDelivery();
-              navigate("/customer/home", { replace: true });
-            }}
-          />
+          <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+            {isScheduled && (
+              <Button
+                label="View in My Deliveries"
+                variant="secondary"
+                onClick={() => navigate("/customer/orders", { replace: true })}
+              />
+            )}
+            <Button
+              label="Cancel request"
+              variant="danger"
+              loading={loadingMatch}
+              onClick={async () => {
+                await cancelCurrentDelivery();
+                navigate("/customer/home", { replace: true });
+              }}
+            />
+          </div>
         </div>
       </div>
     </div>

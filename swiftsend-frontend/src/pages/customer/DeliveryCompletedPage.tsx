@@ -8,6 +8,7 @@ import { useUI } from "@/context/UIContext";
 import { CustomerUser } from "@/types";
 import { formatCedis } from "@/utils/formatters";
 import { downloadReceiptPdf } from "@/utils/pdfReceipt";
+import { formatScheduledWindow } from "@/utils/schedule";
 
 export const DeliveryCompletedPage: React.FC = () => {
   const navigate = useNavigate();
@@ -29,6 +30,10 @@ export const DeliveryCompletedPage: React.FC = () => {
     current?.totalFee ??
     (appliedPromo?.valid ? appliedPromo.finalTotal : estimate?.totalFee ?? baseFee + distanceFee + serviceFee);
 
+  const isScheduled = (current?.deliveryType || draft.deliveryType) === "scheduled";
+  const scheduledAt = current?.scheduledAt || draft.scheduledAt;
+  const scheduledPickupLabel = isScheduled && scheduledAt ? formatScheduledWindow(scheduledAt) : undefined;
+
   const handleDownloadReceipt = () => {
     setDownloading(true);
     try {
@@ -42,6 +47,7 @@ export const DeliveryCompletedPage: React.FC = () => {
         pickupAddress: current?.pickupAddress || draft.pickupAddress,
         dropoffAddress: current?.dropoffAddress || draft.dropoffAddress,
         vehicleType: current?.vehicleType ?? (draft.vehicleType || undefined),
+        scheduledPickupLabel,
         distanceKm: current?.distanceKm ?? estimate?.distanceKm,
         etaMinutes: current?.etaMinutes ?? estimate?.etaMinutes,
         baseFee,
@@ -95,6 +101,7 @@ export const DeliveryCompletedPage: React.FC = () => {
             <h3 style={{ fontSize: 15, marginBottom: 10 }}>Trip summary</h3>
             <div style={{ padding: "0 4px" }}>
               <Row label="Tracking number" value={trackingNumber} />
+              {scheduledPickupLabel && <Row label="Scheduled pickup" value={scheduledPickupLabel} />}
               <Row label="Time taken" value={`${current?.etaMinutes ?? estimate?.etaMinutes ?? 24} min`} />
               <Row label="Distance" value={`${current?.distanceKm ?? estimate?.distanceKm ?? 7.9} km`} />
               <Row label="Payment method" value="Mobile Money / Card" />

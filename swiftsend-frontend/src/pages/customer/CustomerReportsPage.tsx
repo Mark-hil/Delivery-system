@@ -9,6 +9,7 @@ import { CustomerUser } from "@/types";
 import { formatCedis, formatDateTime } from "@/utils/formatters";
 import { downloadReceiptPdf } from "@/utils/pdfReceipt";
 import { isNativeMobile, shareBlobNatively } from "@/services/nativeBridge";
+import { formatScheduledWindow } from "@/utils/schedule";
 
 type ViewFilter = "All" | "Deliveries" | "Payments";
 type StatusFilter = "All" | "Completed" | "Active" | "Cancelled";
@@ -125,6 +126,10 @@ export const CustomerReportsPage: React.FC = () => {
       pickupAddress: order.pickupAddress || pickupPart || "Pickup location",
       dropoffAddress: order.dropoffAddress || dropoffPart || "Drop-off location",
       vehicleType: order.vehicleType,
+      scheduledPickupLabel:
+        order.deliveryType === "scheduled" && (order.scheduledLabel || order.scheduledAt)
+          ? order.scheduledLabel || formatScheduledWindow(order.scheduledAt)
+          : undefined,
       distanceKm: order.distanceKm,
       etaMinutes: order.etaMinutes,
       baseFee,
@@ -275,6 +280,12 @@ export const CustomerReportsPage: React.FC = () => {
                         {formatDateTime(o.when)}
                         {o.riderName ? ` · Rider: ${o.riderName}` : ""}
                       </div>
+                      {o.deliveryType === "scheduled" && (o.scheduledLabel || o.scheduledAt) && (
+                        <div className="scheduled-inline-note">
+                          <Icon name="calendar" size={12} color="var(--green-dark)" />
+                          <span>Scheduled pickup: {o.scheduledLabel || formatScheduledWindow(o.scheduledAt)}</span>
+                        </div>
+                      )}
                       {o.status !== "Cancelled" && (
                         <button
                           type="button"

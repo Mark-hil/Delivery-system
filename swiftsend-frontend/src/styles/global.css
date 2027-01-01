@@ -3725,3 +3725,228 @@ tbody tr:last-child td {
   /* Reserved: the consumer-facing design is intentionally light-themed per the
      approved mockup. The admin dashboard keeps its own dark sidebar either way. */
 }
+
+/* ===== Scheduled delivery pickup controls & badges ===== */
+
+.schedule-picker-card {
+  margin: 0 22px 16px;
+  padding: 14px;
+  border-radius: 16px;
+  background: var(--white);
+  border: 1.5px solid rgba(22, 163, 74, 0.28);
+  box-shadow: 0 4px 14px rgba(15, 122, 55, 0.06);
+}
+
+.schedule-picker-card.has-error {
+  border-color: var(--danger);
+  box-shadow: 0 4px 14px rgba(220, 38, 38, 0.08);
+}
+
+.schedule-picker-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.schedule-picker-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.schedule-picker-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--green-soft);
+  color: var(--green-dark);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.schedule-presets-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.schedule-preset-chip {
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--ink-soft);
+  border-radius: 999px;
+  padding: 6px 11px;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+
+.schedule-preset-chip.selected {
+  border-color: var(--green);
+  background: var(--green-soft);
+  color: var(--green-dark);
+}
+
+.schedule-inputs-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.schedule-input-group {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.schedule-input-group span {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+
+.schedule-input-group input {
+  width: 100%;
+  min-width: 0;
+  border: 1.4px solid var(--line);
+  border-radius: 12px;
+  padding: 10px 11px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+  background: var(--bg);
+  outline: none;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.schedule-input-group input:focus {
+  border-color: var(--green);
+  background: var(--white);
+}
+
+.schedule-picker-hint {
+  margin-top: 9px;
+  font-size: 11px;
+  color: var(--ink-soft);
+}
+
+.schedule-picker-error {
+  margin-top: 9px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--danger);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.estimate-schedule-banner {
+  margin: 12px 22px 4px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--green-soft);
+  border: 1px solid rgba(22, 163, 74, 0.25);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.estimate-schedule-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.estimate-schedule-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: var(--white);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.estimate-schedule-kicker {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--green-dark);
+}
+
+.estimate-schedule-val {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+  margin-top: 1px;
+}
+
+.estimate-schedule-edit {
+  border: 1px solid rgba(22, 163, 74, 0.32);
+  background: var(--white);
+  color: var(--green-dark);
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.scheduled-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: var(--green-soft);
+  color: var(--green-dark);
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.scheduled-inline-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--green-dark);
+}
+
+@media (max-width: 639px) {
+  .schedule-picker-card {
+    margin-left: 16px;
+    margin-right: 16px;
+  }
+
+  .estimate-schedule-banner {
+    margin-left: 16px;
+    margin-right: 16px;
+  }
+
+  .schedule-input-group input {
+    font-size: 16px;
+    padding: 11px 10px;
+  }
+}
+
+@media (max-width: 390px) {
+  .schedule-inputs-grid {
+    grid-template-columns: 1fr;
+  }
+}

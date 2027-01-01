@@ -88,6 +88,7 @@ export interface DeliveryRequest {
   weight: string;
   instructions: string;
   deliveryType: "immediate" | "scheduled";
+  scheduledAt?: string;
   vehicleType: "bike" | "car" | "van" | "truck";
   distanceKm: number;
   etaMinutes: number;
