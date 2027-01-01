@@ -1,4 +1,5 @@
 import React, { useEffect, useId, useRef, useState } from "react";
+import { Icon } from "@/components/Icon";
 import { isGoogleMapsConfigured, loadGoogleMaps } from "@/services/googleMaps";
 import { PlaceSuggestion, searchGhanaPlaces } from "@/services/geoService";
 
@@ -135,9 +136,9 @@ export const TextField: React.FC<Props> = ({
             type="button"
             className="icon-btn"
             onClick={() => setHidden((v) => !v)}
-            aria-label="Toggle password visibility"
+            aria-label={hidden ? "Show password" : "Hide password"}
           >
-            {hidden ? "👁" : "🙈"}
+            <Icon name={hidden ? "eye" : "eyeOff"} size={17} />
           </button>
         )}
       </div>
@@ -196,11 +197,10 @@ export const TextField: React.FC<Props> = ({
                   display: "flex",
                   alignItems: "center",
                   justifyContent: "center",
-                  fontSize: 13,
                   flexShrink: 0,
                 }}
               >
-                📍
+                <Icon name="location" size={14} color="var(--green-dark)" />
               </span>
               <div style={{ minWidth: 0, flex: 1 }}>
                 <div

@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { Icon } from "@/components/Icon";
 import { getBiometricAvailability, promptBiometricLogin } from "@/services/biometric";
 
 export const StarRating: React.FC<{ value: number; onChange: (n: number) => void }> = ({ value, onChange }) => (
@@ -28,13 +29,22 @@ export const BiometricLoginButton: React.FC<{ onSuccess: () => void }> = ({ onSu
     <button
       type="button"
       className="btn"
-      style={{ background: "var(--green-soft)", color: "var(--green-dark)", marginTop: 4, marginBottom: 10 }}
+      style={{
+        background: "var(--green-soft)",
+        color: "var(--green-dark)",
+        marginTop: 4,
+        marginBottom: 10,
+        display: "inline-flex",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 8,
+      }}
       onClick={async () => {
         const ok = await promptBiometricLogin(availability.typeLabel);
         if (ok) onSuccess();
       }}
     >
-      🔐 Log in with {availability.typeLabel}
+      <Icon name="lock" size={15} color="var(--green-dark)" /> Log in with {availability.typeLabel}
     </button>
   );
 };

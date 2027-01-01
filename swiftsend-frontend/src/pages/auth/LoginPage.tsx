@@ -4,6 +4,7 @@ import { TextField } from "@/components/TextField";
 import { Button } from "@/components/Button";
 import { BiometricLoginButton } from "@/components/Misc";
 import { AuthDesktopShell } from "@/components/AuthDesktopShell";
+import { Icon } from "@/components/Icon";
 import { isEmailOrPhone, isRequired } from "@/utils/validators";
 import { useAuth } from "@/context/AuthContext";
 import { useUI } from "@/context/UIContext";
@@ -41,66 +42,99 @@ export const LoginPage: React.FC = () => {
 
   return (
     <AuthDesktopShell>
-      <section className="login-card" aria-labelledby="login-heading">
-        <div className="login-brand">
-          <span className="login-brand-mark">
-            <img src="/logo-mark.png" alt="" />
-          </span>
-          <span className="login-brand-name">SwiftSend</span>
-        </div>
+      <div className="login-mobile-shell">
+        <header className="login-mobile-hero" aria-hidden="true">
+          <div className="login-mobile-hero-top">
+            <div className="login-mobile-brand-pill">
+              <span className="login-mobile-logo-wrap">
+                <img src="/logo-mark.png" alt="SwiftSend" />
+              </span>
+              <span className="login-mobile-brand-text">SwiftSend</span>
+            </div>
+            <span className="login-mobile-region-pill">GHANA EXPRESS</span>
+          </div>
 
-        <div className="login-intro">
-          <p className="login-eyebrow">SECURE ACCOUNT ACCESS</p>
-          <h2 id="login-heading">Welcome back</h2>
-          <p>Sign in to manage deliveries, track orders, and stay connected.</p>
-        </div>
+          <div className="login-mobile-hero-copy">
+            <h1>Your Goods. Our Priority.</h1>
+            <p>Request a rider in seconds, track live on the map, and pay securely.</p>
+          </div>
 
-        <form
-          className="login-form"
-          onSubmit={(e) => {
-            e.preventDefault();
-            submit();
-          }}
-        >
-          <TextField
-            label="Email or phone number"
-            placeholder="you@email.com or 024 812 5567"
-            value={identifier}
-            onChange={setIdentifier}
-            error={errors.identifier}
-            type="text"
-            autoCapitalize="none"
-          />
-          <TextField
-            label="Password"
-            placeholder="••••••••"
-            value={password}
-            onChange={setPassword}
-            error={errors.password}
-            isPassword
-          />
-          <div className="login-forgot">
-            <Link to="/forgot-password" className="link-text">
-              Forgot password?
+          <div className="login-mobile-highlights">
+            <span><Icon name="location" size={13} color="#dff3e7" /> Live GPS</span>
+            <span><Icon name="bolt" size={13} color="#dff3e7" /> Fast Match</span>
+            <span><Icon name="lock" size={13} color="#dff3e7" /> OTP Verified</span>
+          </div>
+        </header>
+
+        <section className="login-card" aria-labelledby="login-heading">
+          <div className="login-brand">
+            <span className="login-brand-mark">
+              <img src="/logo-mark.png" alt="" />
+            </span>
+            <span className="login-brand-name">SwiftSend</span>
+          </div>
+
+          <div className="login-intro">
+            <div className="login-intro-top">
+              <p className="login-eyebrow">SECURE ACCOUNT ACCESS</p>
+              <span className="login-role-pill">Customer · Rider · Admin</span>
+            </div>
+            <h2 id="login-heading">Welcome back</h2>
+            <p>Sign in with your email or phone number to continue.</p>
+          </div>
+
+          <form
+            className="login-form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              submit();
+            }}
+          >
+            <TextField
+              label="Email or phone number"
+              placeholder="you@email.com or 024 812 5567"
+              value={identifier}
+              onChange={setIdentifier}
+              error={errors.identifier}
+              type="text"
+              autoCapitalize="none"
+            />
+            <TextField
+              label="Password"
+              placeholder="••••••••"
+              value={password}
+              onChange={setPassword}
+              error={errors.password}
+              isPassword
+            />
+            <div className="login-forgot">
+              <Link to="/forgot-password" className="link-text">
+                Forgot password?
+              </Link>
+            </div>
+
+            <div className="login-submit">
+              <Button label="Log in" type="submit" loading={loading} />
+            </div>
+          </form>
+
+          <div className="login-biometric">
+            <BiometricLoginButton onSuccess={submit} />
+          </div>
+
+          <p className="login-register">
+            New to SwiftSend?{" "}
+            <Link to="/register" className="link-text">
+              Create an account
             </Link>
-          </div>
+          </p>
+        </section>
 
-          <div className="login-submit">
-            <Button label="Log in" type="submit" loading={loading} />
-          </div>
-        </form>
-
-        <div className="login-biometric">
-          <BiometricLoginButton onSuccess={submit} />
+        <div className="login-mobile-trust">
+          <Icon name="shield" size={13} color="var(--green-dark)" />
+          <span>Encrypted sign-in · Protected by SwiftSend</span>
         </div>
-
-        <p className="login-register">
-          New to SwiftSend?{" "}
-          <Link to="/register" className="link-text">
-            Create an account
-          </Link>
-        </p>
-      </section>
+      </div>
     </AuthDesktopShell>
   );
 };

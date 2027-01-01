@@ -36,6 +36,7 @@ export type IconName =
   | "trash"
   | "edit"
   | "eye"
+  | "eyeOff"
   | "car"
   | "van"
   | "bike"
@@ -321,6 +322,15 @@ export const Icon: React.FC<Props> = ({ name, size = 20, color = "currentColor" 
         <svg {...common}>
           <path d="M2.5 12s3.3-6 9.5-6 9.5 6 9.5 6-3.3 6-9.5 6-9.5-6-9.5-6Z" />
           <circle cx="12" cy="12" r="2.5" />
+        </svg>
+      );
+    case "eyeOff":
+      return (
+        <svg {...common}>
+          <path d="M3 3l18 18" />
+          <path d="M10.6 10.6a2.5 2.5 0 0 0 3.4 3.4" />
+          <path d="M9.4 5.3A10.7 10.7 0 0 1 12 5c6.2 0 9.5 7 9.5 7a16.8 16.8 0 0 1-3.3 4.3" />
+          <path d="M6.6 6.6C4 8.4 2.5 12 2.5 12s3.3 7 9.5 7a9.7 9.7 0 0 0 4.5-1.1" />
         </svg>
       );
     case "bank":
