@@ -13,7 +13,7 @@ import { formatCedis } from "@/utils/formatters";
 import { formatScheduledWindow } from "@/utils/schedule";
 
 const statusOptions: AdminDeliveryStatus[] = ["Pending", "Arriving", "In transit", "Delivered", "Cancelled"];
-const statusFilters = ["All", ...statusOptions] as const;
+const statusFilters = ["Not cancelled", "All", ...statusOptions] as const;
 
 const tones: Record<string, BadgeTone> = {
   "In transit": "blue",
@@ -40,7 +40,7 @@ export const AdminDeliveriesPage: React.FC = () => {
   const [modal, setModal] = useState<{ mode: "add" | "edit"; row?: AdminDeliveryRow } | null>(null);
   const [viewing, setViewing] = useState<{ trackingNumber: string; details: AdminRecordDetail[] } | null>(null);
   const [saving, setSaving] = useState(false);
-  const [statusFilter, setStatusFilter] = useState<(typeof statusFilters)[number]>("All");
+  const [statusFilter, setStatusFilter] = useState<(typeof statusFilters)[number]>("Not cancelled");
   const [search, setSearch] = useState<string>(() => searchParams.get("tracking") ?? "");
 
   const load = async () => {
@@ -89,20 +89,20 @@ export const AdminDeliveriesPage: React.FC = () => {
     }
   };
 
-  const remove = async (row: AdminDeliveryRow) => {
+  const cancel = async (row: AdminDeliveryRow) => {
     const ok = await confirm({
-      title: "Delete delivery",
-      message: `Remove delivery ${row.trackingNumber}?`,
-      confirmLabel: "Delete",
+      title: "Cancel delivery",
+      message: `Cancel delivery ${row.trackingNumber}? Its record will remain available in the Cancelled filter.`,
+      confirmLabel: "Cancel delivery",
       destructive: true,
     });
     if (!ok) return;
     try {
-      await api.deleteAdminDelivery(row.id);
-      toast("Delivery deleted.");
+      await api.cancelAdminDelivery(row.id);
+      toast("Delivery cancelled.");
       await load();
     } catch (error) {
-      toast(error instanceof Error ? error.message : "Could not delete delivery.");
+      toast(error instanceof Error ? error.message : "Could not cancel delivery.");
     }
   };
 
@@ -143,7 +143,14 @@ export const AdminDeliveriesPage: React.FC = () => {
     if (!rows) return [];
     const q = search.trim().toLowerCase();
     return rows.filter((r) => {
-      if (statusFilter !== "All" && r.status !== statusFilter) return false;
+      if (statusFilter === "Not cancelled" && r.status === "Cancelled") return false;
+      if (
+        statusFilter !== "All" &&
+        statusFilter !== "Not cancelled" &&
+        r.status !== statusFilter
+      ) {
+        return false;
+      }
       if (!q) return true;
       return (
         r.trackingNumber.toLowerCase().includes(q) ||
@@ -209,7 +216,9 @@ export const AdminDeliveriesPage: React.FC = () => {
         <div className="table-actions">
           <IconAction icon="view" title="View delivery details" onClick={() => view(r)} />
           <IconAction icon="edit" title="Edit delivery status or rider" onClick={() => edit(r)} />
-          <IconAction icon="delete" title="Delete delivery" onClick={() => remove(r)} />
+          {r.status !== "Delivered" && r.status !== "Cancelled" && (
+            <IconAction icon="cancel" title="Cancel delivery" onClick={() => cancel(r)} />
+          )}
         </div>
       ),
     },

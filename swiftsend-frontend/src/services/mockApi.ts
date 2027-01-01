@@ -2654,14 +2654,16 @@ export async function cancelAdminDelivery(id: string): Promise<void> {
     method: "DELETE",
   });
   if (res.ok) {
-    adminDeliveriesDb = adminDeliveriesDb.filter((d) => d.id !== id);
+    adminDeliveriesDb = adminDeliveriesDb.map((delivery) =>
+      delivery.id === id ? { ...delivery, status: "Cancelled" } : delivery
+    );
     return;
   }
   await mockDelay(400);
-  adminDeliveriesDb = adminDeliveriesDb.filter((d) => d.id !== id);
+  adminDeliveriesDb = adminDeliveriesDb.map((delivery) =>
+    delivery.id === id ? { ...delivery, status: "Cancelled" } : delivery
+  );
 }
-
-export const deleteAdminDelivery = cancelAdminDelivery;
 
 export type PaymentStatus = "Success" | "Processing" | "Pending" | "Failed" | "Rejected";
 export type PaymentType = "Delivery payment" | "Rider payout" | "Refund";

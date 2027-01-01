@@ -96,20 +96,20 @@ export const AdminDashboardPage: React.FC = () => {
     }
   };
 
-  const deleteDelivery = async (row: Delivery) => {
+  const cancelDelivery = async (row: Delivery) => {
     const ok = await confirm({
-      title: "Delete delivery",
-      message: `Remove delivery ${row.trackingNumber}?`,
-      confirmLabel: "Delete",
+      title: "Cancel delivery",
+      message: `Cancel delivery ${row.trackingNumber}? Its record will remain in the delivery history.`,
+      confirmLabel: "Cancel delivery",
       destructive: true,
     });
     if (!ok) return;
     try {
-      await api.deleteAdminDelivery(row.id);
-      toast("Delivery deleted.");
+      await api.cancelAdminDelivery(row.id);
+      toast("Delivery cancelled.");
       await load();
     } catch (error) {
-      toast(error instanceof Error ? error.message : "Could not delete delivery.");
+      toast(error instanceof Error ? error.message : "Could not cancel delivery.");
     }
   };
 
@@ -161,7 +161,9 @@ export const AdminDashboardPage: React.FC = () => {
         <div className="table-actions">
           <IconAction icon="view" title="View delivery details" onClick={() => viewDelivery(r)} />
           <IconAction icon="edit" title="Edit delivery status or rider" onClick={() => editDelivery(r)} />
-          <IconAction icon="delete" title="Delete delivery" onClick={() => deleteDelivery(r)} />
+          {r.status !== "Delivered" && r.status !== "Cancelled" && (
+            <IconAction icon="cancel" title="Cancel delivery" onClick={() => cancelDelivery(r)} />
+          )}
         </div>
       ),
     },
@@ -331,7 +333,10 @@ export const AdminDashboardPage: React.FC = () => {
           All deliveries →
         </button>
       </div>
-      <DataTable columns={columns} rows={deliveries.slice(0, 10)} />
+      <DataTable
+        columns={columns}
+        rows={deliveries.filter((delivery) => delivery.status !== "Cancelled").slice(0, 10)}
+      />
 
       <AdminRecordModal
         visible={Boolean(viewing)}
